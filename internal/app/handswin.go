@@ -1,3 +1,8 @@
+//go:build hands
+
+// The robot hands use mechanical-pianist's planner and model, which have no
+// license: they build only with -tags=hands (see README).
+
 package app
 
 import (
@@ -51,6 +56,9 @@ func handsPiece(sc *score.Score, secPerWhole float64) string {
 	b, _ := json.Marshal(map[string]any{"secPerWhole": secPerWhole, "notes": notes})
 	return string(b)
 }
+
+// handsBuilt says the robot hands are in this build.
+const handsBuilt = true
 
 const handsMargin = 12
 
@@ -191,8 +199,8 @@ func (a *App) handsWindow(m *scoreModel, area ui.Reader[ui.Size]) {
 				})
 			})
 			ui.Dynamic(func() {
-				if v := m.robot; v != nil {
-					ui.NativeView(v).Style(s.Width(s.Fill), s.Grow(1), s.Radius(14))
+				if m.robot != nil && view != nil {
+					ui.NativeView(view).Style(s.Width(s.Fill), s.Grow(1), s.Radius(14))
 				}
 			})
 		})

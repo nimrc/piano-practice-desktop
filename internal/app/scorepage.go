@@ -34,6 +34,8 @@ func (a *App) scorePage() {
 		}
 		m.pieceChanged()
 	})
+	// 慢速 follows the 起始速度 setting.
+	ui.Watch(func() int { return a.Settings.Get().StartBpm }, func(_, _ int) { m.bump() })
 	showOptions := ui.NewSignal(false)
 	showHistory := ui.NewSignal(false)
 	actions := a.scoreActions(m, showOptions, showHistory)
@@ -136,15 +138,20 @@ func (a *App) scoreActions(m *scoreModel, showOptions, showHistory *ui.Signal[bo
 			}
 		}
 	}
+	begin := func() {
+		if m.mode == practice.Wait {
+			m.restart(-1)
+		} else {
+			m.setActivity(running)
+		}
+	}
 	main := func() {
 		switch {
 		case m.loaded == nil:
 		case m.busy():
 			m.setActivity(idle)
-		case m.mode == practice.Wait:
-			m.restart(-1)
 		default:
-			m.setActivity(running)
+			begin()
 		}
 	}
 	lastRecording := func() *course.Attempt {
@@ -175,6 +182,18 @@ func (a *App) scoreActions(m *scoreModel, showOptions, showHistory *ui.Signal[bo
 	}
 	return map[string]func(){
 		"start": main,
+		// The toolbar's primary button: during a demo it still means start,
+		// so it ends the demo and begins the pass.
+		"begin": func() {
+			switch {
+			case m.loaded == nil:
+			case m.act == demo:
+				m.setActivity(idle)
+				begin()
+			default:
+				main()
+			}
+		},
 		"demo": func() {
 			if m.act == demo {
 				m.setActivity(idle)
@@ -280,12 +299,10 @@ func (a *App) scoreToolbar(m *scoreModel, showOptions *ui.Signal[bool], actions 
 		})
 	})
 	ui.PrimaryButton("").Style(s.MinWidth(84)).Tooltip("开始 / 停止（空格）").Disabled(func() bool { m.v.Get(); return m.loaded == nil }).
-		OnClick(actions["start"]).Children(func() {
+		OnClick(actions["begin"]).Children(func() {
 		ui.Text(func() string {
 			m.v.Get()
 			switch m.act {
-			case demo:
-				return "停止示范"
 			case replay:
 				return "停止回放"
 			case running:
@@ -808,7 +825,7 @@ func (a *App) optionsPanel(panel ui.Element, m *scoreModel, open *ui.Signal[bool
 			settingRow("琴键提示", "在屏幕琴键上标出下一个音", func() {
 				toggle("琴键提示", func() bool { m.v.Get(); return m.keyHint }, func(v bool) { m.keyHint = v; m.bump() })
 			})
-			if set.ShowHands && m.mode == practice.Wait {
+			if handsBuilt && set.ShowHands && m.mode == practice.Wait {
 				settingRow("看当前手型", "等待模式下显示当前音的机器手位置", func() {
 					toggle("看当前手型", func() bool { m.v.Get(); return m.previewHands }, func(v bool) {
 						m.previewHands = v

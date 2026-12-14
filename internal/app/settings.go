@@ -71,11 +71,15 @@ func (a *App) settingsView() {
 				settingRow("App 跟随 MIDI 输入发声", "MIDI 键盘没有喇叭时打开", func() {
 					toggle("App 跟随 MIDI 输入发声", func() bool { return set().MonitorInput }, func(v bool) { a.UpdateSettings(func(x *store.Settings) { x.MonitorInput = v }) })
 				})
-				settingRow("机器手", "示范和等待模式下显示机器手", func() {
-					toggle("机器手", func() bool { return set().ShowHands }, func(v bool) { a.UpdateSettings(func(x *store.Settings) { x.ShowHands = v }) })
-				})
+				if handsBuilt {
+					settingRow("机器手", "示范和等待模式下显示机器手", func() {
+						toggle("机器手", func() bool { return set().ShowHands }, func(v bool) { a.UpdateSettings(func(x *store.Settings) { x.ShowHands = v }) })
+					})
+				}
 			}, func() {
-				settingRow("慢速与原速", fmt.Sprintf("慢速是四分音符 ♩=%d（老师的练习速度）；原速是每首曲子自己的速度", practice.SlowQuarterBpm), func() {})
+				settingRow("起始速度", fmt.Sprintf("慢速：曲子先按这个速度练，默认 ♩=%d。原速始终是每首曲子自己的速度", practice.SlowQuarterBpm), func() {
+					stepper(func() int { return set().StartBpm }, func(v int) { a.UpdateSettings(func(x *store.Settings) { x.StartBpm = v }) }, 30, 200, 5, "♩=%d")
+				})
 				settingRow("渐进提速", "按速度模式下过关后升一档，到原速为止", func() {
 					toggle("渐进提速", func() bool { return set().AutoSpeedUp }, func(v bool) { a.UpdateSettings(func(x *store.Settings) { x.AutoSpeedUp = v }) })
 				})

@@ -197,7 +197,7 @@ func TestScoring(t *testing.T) {
 }
 
 func TestTempoScale(t *testing.T) {
-	s := NewTempoScale(88, 4)
+	s := NewTempoScale(88, 4, 0)
 	if s.Slow != 60 || s.Target != 88 || s.Max != 106 {
 		t.Errorf("scale %+v", s)
 	}
@@ -212,12 +212,22 @@ func TestTempoScale(t *testing.T) {
 		t.Error("ladder")
 	}
 	// A piece slower than 60 opens at its own tempo.
-	if NewTempoScale(50, 4).Slow != 50 {
+	if NewTempoScale(50, 4, 0).Slow != 50 {
 		t.Error("slow piece")
 	}
 	// 6/8 counts eighths: 慢速 is eighth 120, quarter 60.
-	if NewTempoScale(176, 8).Slow != 120 {
+	if NewTempoScale(176, 8, 0).Slow != 120 {
 		t.Error("6/8 slow")
+	}
+	// 起始速度 moves 慢速, never 原速.
+	if s := NewTempoScale(88, 4, 72); s.Slow != 72 || s.Target != 88 {
+		t.Errorf("start 72: %+v", s)
+	}
+	if s := NewTempoScale(80, 4, 100); s.Slow != 80 || s.Target != 80 {
+		t.Errorf("start above 原速: %+v", s)
+	}
+	if NewTempoScale(176, 8, 50).Slow != 100 {
+		t.Error("6/8 start 50")
 	}
 }
 

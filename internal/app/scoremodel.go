@@ -16,7 +16,6 @@ import (
 	"github.com/nimrc/piano-practice-desktop/internal/practice"
 	"github.com/nimrc/piano-practice-desktop/internal/score"
 	"github.com/nimrc/piano-practice-desktop/internal/store"
-	"github.com/nimrc/piano-practice-desktop/modules/hands"
 )
 
 const (
@@ -83,10 +82,18 @@ type scoreModel struct {
 	tags       []noteTag
 	frame      func(now int64) bool // the running activity's step
 	stopTick   func()
-	// robot is the robot hands window's view, nil when not shown.
-	robot        hands.View
+	// robot is the robot hands window's view, nil when not shown or not
+	// built (see handswin.go).
+	robot        robotView
 	previewHands bool
 	demoFrom     float64
+}
+
+// robotView is what practice asks of the robot hands.
+type robotView interface {
+	Play(fromWhole, msPerWhole, delayMs float64)
+	Stop()
+	Seek(whole float64)
 }
 
 func newScoreModel(a *App) *scoreModel {
@@ -139,7 +146,7 @@ func (m *scoreModel) targetBpm() int {
 	return int(math.Round(q * float64(m.beatUnit()) / 4))
 }
 func (m *scoreModel) scale() practice.TempoScale {
-	return practice.NewTempoScale(m.targetBpm(), m.beatUnit())
+	return practice.NewTempoScale(m.targetBpm(), m.beatUnit(), m.a.Settings.Peek().StartBpm)
 }
 
 // bpm is stored as percent of 原速; 慢速 until the student picks a speed.

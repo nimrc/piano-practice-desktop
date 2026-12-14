@@ -104,12 +104,12 @@ func TestTempoRule(t *testing.T) {
 	if virginia.BPM != 80 {
 		t.Fatalf("《把我带回弗吉尼故乡》 is ♩=%d, want 80", virginia.BPM)
 	}
-	s := practice.NewTempoScale(virginia.TargetBpm(), virginia.BeatUnit())
+	s := practice.NewTempoScale(virginia.TargetBpm(), virginia.BeatUnit(), 0)
 	if s.Target != 80 || s.Slow != 60 {
 		t.Errorf("Virginia scale: target %d slow %d", s.Target, s.Slow)
 	}
 	for _, e := range entries(t, Beyer) {
-		s := practice.NewTempoScale(e.TargetBpm(), e.BeatUnit())
+		s := practice.NewTempoScale(e.TargetBpm(), e.BeatUnit(), 0)
 		if s.Target != e.BPM*e.BeatUnit()/4 {
 			t.Errorf("%s: target %d", e.StoreKey(), s.Target)
 		}
