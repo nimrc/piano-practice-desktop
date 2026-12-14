@@ -1,0 +1,11 @@
+{
+  "name": "钢琴练习",
+  "slug": "piano-practice",
+  "identifier": "com.nimrc.piano.desktop",
+  "version": "0.1.0",
+  "out": "build",
+  "macos": { "icon": "assets/AppIcon.icon" },
+  "fileAssociations": [
+    { "ext": ["musicxml", "mxl"], "name": "MusicXML 乐谱", "mimeType": "application/vnd.recordare.musicxml+xml" }
+  ]
+}
