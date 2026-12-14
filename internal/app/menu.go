@@ -107,6 +107,7 @@ func (a *App) Menu() *mygo.Menu {
 		}},
 		{Label: "文件", Submenu: []*mygo.MenuItem{
 			{Label: "打开乐谱…", Accelerator: "CmdOrCtrl+O", Click: func(*mygo.MenuItem, *mygo.Window) { a.do(a.importScore) }},
+			{Label: "导入教程包…", Accelerator: "CmdOrCtrl+Shift+O", Click: func(*mygo.MenuItem, *mygo.Window) { a.do(a.ImportPack) }},
 			{Label: "导出上一遍 MIDI…", Accelerator: "CmdOrCtrl+E", Click: a.action("export")},
 			sep,
 			{Role: mygo.RoleClose},
@@ -151,6 +152,7 @@ func (a *App) Menu() *mygo.Menu {
 var globalShortcuts = []shortcut{
 	{"", "设置", "⌘,", ""},
 	{"", "打开乐谱（MusicXML / .mxl）", "⌘O", ""},
+	{"", "导入教程包（.zip）", "⇧⌘O", ""},
 	{"", "导出上一遍 MIDI", "⌘E", ""},
 	{"", "查找曲目", "⌘F", ""},
 	{"", "显示 / 隐藏侧栏", "⌃⌘S", ""},

@@ -253,7 +253,7 @@ func (a *App) devicesPanel(panel ui.Element) {
 
 // Sidebar.
 
-type navItem struct{ id, label, badge string }
+type navItem struct{ id, label, badge, access string }
 
 func (a *App) sidebar(c *ui.Context) {
 	bar := c.TitleBar()
@@ -266,8 +266,13 @@ func (a *App) sidebar(c *ui.Context) {
 		}
 	})
 	opens := map[string]*ui.Signal[bool]{}
-	for _, b := range course.Books {
-		opens[b.ID] = ui.NewSignal(b.ID == a.Book.Peek())
+	openOf := func(id string) *ui.Signal[bool] {
+		if o, ok := opens[id]; ok {
+			return o
+		}
+		o := ui.NewSignal(id == a.Book.Peek())
+		opens[id] = o
+		return o
 	}
 	builtInsOpen, importsOpen := ui.NewSignal(true), ui.NewSignal(true)
 	ui.Column().Style(s.Width(sidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Background(cCard)).Children(func() {
@@ -278,21 +283,34 @@ func (a *App) sidebar(c *ui.Context) {
 		ui.Sidebar(sel, func() {
 			ui.SidebarSection("练习", nil, func() {
 				for _, p := range []Page{PageLive, PageSight, PageInterval, PageMetronome} {
-					ui.SidebarItem(pageIDs[p], nil, p.Glyph()+"  "+p.Zh())
+					ui.SidebarItem(pageIDs[p], nil, p.Glyph()+"  "+p.Zh()).Label(p.Zh())
 				}
 			})
-			for _, b := range course.Books {
-				ui.SidebarSection(b.Zh+" · "+b.Title, opens[b.ID], func() {
-					ui.Dynamic(func() {
-						for _, it := range a.courseItems(b) {
-							el := ui.SidebarItem(it.id, nil, it.label)
-							if it.badge != "" {
-								el.Children(func() { ui.Text(it.badge).Style(s.FontSize(11), s.TextColor(cTertiary)) })
+			ui.DynamicOn(func() string {
+				a.Version.Get()
+				var ids []string
+				for _, b := range a.Books() {
+					ids = append(ids, b.ID+"\x00"+b.Zh)
+				}
+				return strings.Join(ids, "\x01")
+			}, func(string) {
+				for _, b := range a.Books() {
+					title := b.Zh
+					if b.Title != b.Zh {
+						title += " · " + b.Title
+					}
+					ui.SidebarSection(title, openOf(b.ID), func() {
+						ui.Dynamic(func() {
+							for _, it := range a.courseItems(b) {
+								el := ui.SidebarItem(it.id, nil, it.label).Label(it.access)
+								if it.badge != "" {
+									el.Children(func() { ui.Text(it.badge).Style(s.FontSize(11), s.TextColor(cTertiary)) })
+								}
 							}
-						}
+						})
 					})
-				})
-			}
+				}
+			})
 			ui.SidebarSection("内置曲目", builtInsOpen, func() {
 				ui.Dynamic(func() {
 					q := strings.ToLower(a.Query.Get())
@@ -419,7 +437,7 @@ func (a *App) courseItems(b course.Book) []navItem {
 				passed++
 			}
 		}
-		out = append(out, navItem{"course:" + b.ID, "◎  课程总览", fmt.Sprintf("%d/%d", passed, len(entries))})
+		out = append(out, navItem{"course:" + b.ID, "◎  课程总览", fmt.Sprintf("%d/%d", passed, len(entries)), fmt.Sprintf("课程总览，已过关 %d / %d", passed, len(entries))})
 	}
 	for i, e := range entries {
 		label := e.Label
@@ -430,7 +448,7 @@ func (a *App) courseItems(b course.Book) []navItem {
 			continue
 		}
 		p := course.ProgressOf(i, a.Store.Piece(e.StoreKey()), st, set.Pass, e.TargetBpm())
-		out = append(out, navItem{fmt.Sprintf("e:%s:%d", b.ID, i), p.Status.Glyph() + "  " + label, ""})
+		out = append(out, navItem{fmt.Sprintf("e:%s:%d", b.ID, i), p.Status.Glyph() + "  " + label, "", label + "，" + p.Status.Zh()})
 	}
 	return out
 }

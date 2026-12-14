@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -80,7 +81,7 @@ type scoreModel struct {
 	marks      map[int]map[int]markKind
 	tags       []noteTag
 	frame      func(now int64) bool // the running activity's step
-	loop       *ui.FrameLoop
+	stopTick   func()
 }
 
 func newScoreModel(a *App) *scoreModel {
@@ -602,8 +603,14 @@ func (m *scoreModel) setActivity(a activity, events ...practice.RecEvent) {
 	case replay:
 		m.frame = m.runReplay(events)
 	}
-	if m.loop != nil && m.frame != nil {
-		m.loop.Start()
+	if m.frame != nil && m.stopTick == nil {
+		m.stopTick = m.a.every(8*time.Millisecond, func() bool {
+			if m.tick() {
+				return true
+			}
+			m.stopTick = nil
+			return false
+		})
 	}
 	m.bump()
 }

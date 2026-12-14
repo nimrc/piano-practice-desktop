@@ -22,7 +22,6 @@ const scoreMargin = 24
 func (a *App) scorePage() {
 	m := newScoreModel(a)
 	a.scoreModel = m
-	m.loop = ui.OnFrame(func(ui.Frame) bool { return m.tick() })
 	ui.OnCleanup(a.Hub.Subscribe(m.on))
 	ui.Watch(func() *Piece { return a.Piece.Get() }, func(p, _ *Piece) {
 		if p == nil {
@@ -55,7 +54,7 @@ func (a *App) scorePage() {
 			if p == nil {
 				return "跟弹"
 			}
-			if b, ok := course.BookByID(p.Book); ok {
+			if b, ok := a.BookOf(p.Book); ok {
 				return b.Zh + " · " + p.Name
 			}
 			return p.Name
@@ -540,15 +539,12 @@ func (a *App) scoreSheet(m *scoreModel) {
 			width.Get()
 			a.Settings.Get()
 			if e := engraving(); e != nil {
-				println("DBG height", e.Height)
 				return e.Height + 2*scoreMargin
 			}
-			println("DBG height nil")
 			return 200
 		})).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				e := engraving()
-				println("DBG draw", r.X, r.Y, r.W, r.H, e != nil, width.Peek(), p.Visible().X, p.Visible().Y, p.Visible().W, p.Visible().H)
 				if e == nil {
 					return
 				}
@@ -568,8 +564,8 @@ func (a *App) scoreSheet(m *scoreModel) {
 					c, ok := colors[k]
 					return c, ok
 				}})
-				// Tags over their steps, stacked when several share one.
-				seen := map[int]int{}
+				// Tags over their steps, raised where they would overlap.
+				var placed []ui.Rect
 				for _, t := range m.tags {
 					ms, tick, ok := m.stepPlace(t.step)
 					if !ok {
@@ -584,11 +580,19 @@ func (a *App) scoreSheet(m *scoreModel) {
 						col = cMissed
 					}
 					l := p.ShapeText(t.text, s.Of(s.FontSize(11), s.FontWeight(s.Semibold)), 0)
-					n := seen[t.step]
-					seen[t.step]++
-					x, y := ox+cr.X, oy+cr.Y-l.Height-6-float32(n)*(l.Height+6)
-					p.Fill(ui.Rect{X: x - 4, Y: y - 2, W: l.Width + 8, H: l.Height + 4}, cTagBg, 5)
-					p.Text(l, x, y, col)
+					box := ui.Rect{X: ox + cr.X - 4, Y: oy + cr.Y - l.Height - 10, W: l.Width + 8, H: l.Height + 4}
+					for moved := true; moved; {
+						moved = false
+						for _, q := range placed {
+							if box.X < q.X+q.W && q.X < box.X+box.W && box.Y < q.Y+q.H && q.Y < box.Y+box.H {
+								box.Y = q.Y - box.H - 2
+								moved = true
+							}
+						}
+					}
+					placed = append(placed, box)
+					p.Fill(box, cTagBg, 5)
+					p.Text(l, box.X+4, box.Y+2, col)
 				}
 			}).
 			OnPointer(func(ev ui.PointerEvent) {
@@ -629,7 +633,6 @@ func (a *App) scoreSheet(m *scoreModel) {
 			})
 	})
 	ui.Effect(func() {
-		println("DBG width", sv.Size().Get().Width, sv.Size().Get().Height)
 		width.Set(sv.Size().Get().Width)
 	})
 	ui.Effect(func() {

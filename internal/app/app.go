@@ -5,8 +5,12 @@ package app
 import (
 	"encoding/json"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -161,12 +165,32 @@ func (a *App) UpdateSettings(f func(*store.Settings)) {
 	a.Store.SaveSettings(s)
 }
 
+// Books are the built-in course books, then the imported packs.
+func (a *App) Books() []course.Book {
+	return append(append([]course.Book(nil), course.Books...), a.Store.Packs()...)
+}
+
+// BookOf is the book with id.
+func (a *App) BookOf(id string) (course.Book, bool) {
+	for _, b := range a.Books() {
+		if b.ID == id {
+			return b, true
+		}
+	}
+	return course.Book{}, false
+}
+
 // Course is a book's entries.
 func (a *App) Course(book string) []course.Entry {
 	if e, ok := a.books[book]; ok {
 		return e
 	}
-	b, _ := content.FS.ReadFile("scores/" + book + "/index.json")
+	var b []byte
+	if _, builtin := course.BookByID(book); builtin {
+		b, _ = content.FS.ReadFile("scores/" + book + "/index.json")
+	} else {
+		b = a.Store.PackIndex(book)
+	}
 	e := course.Parse(book, b)
 	a.books[book] = e
 	return e
@@ -181,6 +205,57 @@ func readScore(file string) (string, bool) {
 	return x, err == nil
 }
 
+// readCourseScore reads a score of book, built in or imported.
+func (a *App) readCourseScore(book, file string) (string, bool) {
+	if _, builtin := course.BookByID(book); builtin {
+		return readScore(file)
+	}
+	b, ok := a.Store.PackScore(book, file)
+	if !ok {
+		return "", false
+	}
+	x, err := score.Decode(b)
+	return x, err == nil
+}
+
+// ImportPack asks for a course pack (.zip) and opens its overview.
+func (a *App) ImportPack() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: "导入教程",
+			Message: "选一个 .zip 压缩包，里面是这本教程的乐谱和目录（index.json）。",
+			Filters: []mygo.FileFilter{{Name: "教程包", Extensions: []string{"zip"}}}})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		data, err := os.ReadFile(paths[0])
+		a.do(func() {
+			var b course.Book
+			if err == nil {
+				b, err = a.Store.ImportPack(filepath.Base(paths[0]), data)
+			}
+			if err != nil {
+				log.Printf("course pack import failed: %v", err)
+				a.toast("这个压缩包里没找到能用的教程。")
+				return
+			}
+			delete(a.books, b.ID)
+			a.Version.Update(func(v int) int { return v + 1 })
+			a.navigate("course:" + b.ID)
+			a.toast("已导入教程：" + b.Zh)
+		})
+	}()
+}
+
+// DeletePack removes an imported book.
+func (a *App) DeletePack(id string) {
+	a.Store.DeletePack(id)
+	delete(a.books, id)
+	if a.Book.Peek() == id {
+		a.navigate("course:" + course.Beyer.ID)
+	}
+	a.Version.Update(func(v int) int { return v + 1 })
+}
+
 // OpenCourse opens entry index of book in 跟弹.
 func (a *App) OpenCourse(book string, index int) bool {
 	es := a.Course(book)
@@ -188,7 +263,7 @@ func (a *App) OpenCourse(book string, index int) bool {
 		return false
 	}
 	e := es[index]
-	x, ok := readScore(e.File)
+	x, ok := a.readCourseScore(book, e.File)
 	if !ok {
 		return false
 	}
@@ -241,10 +316,10 @@ func (a *App) SavedPiece() *Piece {
 			return a.BuiltInPiece(b)
 		}
 	}
-	for _, b := range course.Books {
+	for _, b := range a.Books() {
 		for i, e := range a.Course(b.ID) {
 			if e.StoreKey() == key {
-				x, ok := readScore(e.File)
+				x, ok := a.readCourseScore(b.ID, e.File)
 				if !ok {
 					return nil
 				}
@@ -454,3 +529,39 @@ func (a *App) noteLabel(midi int, set store.Settings) string {
 }
 
 type storeSettings = store.Settings
+
+// every runs fn on the window's thread every period until it returns false
+// or stop is called. Frames pause while the window is covered; practice
+// timing must not.
+func (a *App) every(period time.Duration, fn func() bool) (stop func()) {
+	done := make(chan struct{})
+	var once sync.Once
+	stop = func() { once.Do(func() { close(done) }) }
+	var pending atomic.Bool
+	go func() {
+		t := time.NewTicker(period)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				if pending.Swap(true) {
+					continue
+				}
+				a.c.Post(func() {
+					pending.Store(false)
+					select {
+					case <-done:
+						return
+					default:
+					}
+					if !fn() {
+						stop()
+					}
+				})
+			}
+		}
+	}()
+	return stop
+}

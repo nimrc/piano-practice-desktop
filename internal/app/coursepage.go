@@ -37,7 +37,7 @@ func (a *App) coursePage() {
 	data := func() view {
 		a.Version.Get()
 		set := a.Settings.Get()
-		b, ok := course.BookByID(a.Book.Get())
+		b, ok := a.BookOf(a.Book.Get())
 		if !ok {
 			b = course.Beyer
 		}
@@ -77,17 +77,31 @@ func (a *App) coursePage() {
 	})
 	ui.Column().Style(sFill).Children(func() {
 		a.header(func() string {
-			b, _ := course.BookByID(a.Book.Get())
+			a.Version.Get()
+			b, _ := a.BookOf(a.Book.Get())
 			return b.Zh + " · 课程总览"
 		}, func() {
 			ui.Spacer()
-			choice([]string{course.Beyer.Zh, course.Thompson1.Zh}, func() int {
-				if a.Book.Get() == course.Thompson1.ID {
-					return 1
+			ui.DynamicOn(func() int { return a.Version.Get() }, func(int) {
+				books := a.Books()
+				var names []string
+				for _, b := range books {
+					names = append(names, b.Zh)
 				}
-				return 0
-			}, func(i int) { a.navigate("course:" + course.Books[i].ID) }).Label("教程")
+				choice(names, func() int {
+					for i, b := range books {
+						if b.ID == a.Book.Get() {
+							return i
+						}
+					}
+					return 0
+				}, func(i int) { a.navigate("course:" + books[i].ID) }).Label("教程")
+			})
 			ui.Button("已学到…").Tooltip("把学过的曲子一次标成已过关").OnClick(func() { showLearned.Set(true) })
+			ui.Button("导入教程…").Tooltip("导入 .zip 教程包（⇧⌘O）").OnClick(a.ImportPack)
+			ui.Show(func() bool { _, builtin := course.BookByID(a.Book.Get()); return !builtin }, func() {
+				ui.Button("删除教程").Tooltip("删除这本导入的教程（练习记录保留）").OnClick(func() { a.DeletePack(a.Book.Peek()) })
+			})
 			ui.Box().Style(s.Width(6))
 		})
 		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.PaddingX(20), s.PaddingBottom(20), s.Gap(10)).Children(func() {
@@ -184,7 +198,7 @@ func (a *App) courseHero(b course.Book, entries []course.Entry, progress []cours
 			if current < 0 {
 				label = "▶ 复习"
 			}
-			ui.PrimaryButton(label).Tooltip("空格").Disabled(target < 0).OnClick(cont)
+			ui.PrimaryButton(label).Label(strings.TrimPrefix(label, "▶ ")).Tooltip("空格").Disabled(target < 0).OnClick(cont)
 		})
 		var ruler ui.Element
 		ruler = ui.Box().Label(fmt.Sprintf("全书进度：已过关 %d / %d", passed, len(entries))).Style(s.Width(s.Fill), s.Height(40), s.MarginTop(6)).Draw(func(p *ui.Painter, r ui.Rect) {
