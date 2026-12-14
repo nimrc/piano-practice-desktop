@@ -84,8 +84,8 @@ func (a *App) scorePage() {
 				return b.Zh + " · " + p.Name
 			}
 			return p.Name
-		}, func() { a.scoreToolbar(m, showOptions, actions) })
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.PaddingX(16), s.PaddingBottom(12), s.Gap(6)).Children(func() {
+		}, func(roomy func() bool) { a.scoreToolbar(m, showOptions, actions, roomy) })
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.PaddingX(20), s.PaddingBottom(12), s.Gap(6)).Children(func() {
 			a.scoreStatus(m)
 			a.scoreSheet(m)
 			a.keyboard(Keyboard{
@@ -275,9 +275,10 @@ func (m *scoreModel) keyRange() (int, int) {
 	return min(48, lo/12*12), max(84, (hi/12+1)*12)
 }
 
-func (a *App) scoreToolbar(m *scoreModel, showOptions *ui.Signal[bool], actions map[string]func()) {
+func (a *App) scoreToolbar(m *scoreModel, showOptions *ui.Signal[bool], actions map[string]func(), roomy func() bool) {
 	busy := func() bool { m.v.Get(); return m.busy() }
-	ui.Show(func() bool { p := a.Piece.Get(); return p != nil && p.Book != "" }, func() {
+	// In a narrow window ⌘↑ / ⌘↓ (and the 练习 menu) still change pieces.
+	ui.Show(func() bool { p := a.Piece.Get(); return p != nil && p.Book != "" && roomy() }, func() {
 		ui.Button("‹").Label("上一首").Tooltip("上一首（⌘↑）").Style(s.Width(30)).
 			Disabled(func() bool { p := a.Piece.Get(); return busy() || p == nil || p.Index <= 0 }).OnClick(actions["prevpiece"])
 		ui.Button("›").Label("下一首").Tooltip("下一首（⌘↓）").Style(s.Width(30)).Disabled(func() bool {
@@ -290,13 +291,20 @@ func (a *App) scoreToolbar(m *scoreModel, showOptions *ui.Signal[bool], actions 
 	ui.Box().Style(s.Width(6))
 	ui.Button("").Label("示范").Tooltip("示范：App 按当前速度弹一遍（⌘D）").Disabled(func() bool { m.v.Get(); return m.loaded == nil || (m.busy() && m.act != demo) }).
 		OnClick(actions["demo"]).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			m.v.Get()
+			if m.act == demo {
+				return stopIcon
+			}
+			return playIcon
+		}).Style(s.Width(12), s.Height(12))
 		ui.Text(func() string {
 			m.v.Get()
 			if m.act == demo {
-				return "■ 停止示范"
+				return "停止示范"
 			}
-			return "▶ 示范"
-		})
+			return "示范"
+		}).Style(s.NoWrap(true))
 	})
 	ui.PrimaryButton("").Style(s.MinWidth(84)).Tooltip("开始 / 停止（空格）").Disabled(func() bool { m.v.Get(); return m.loaded == nil }).
 		OnClick(actions["begin"]).Children(func() {
@@ -341,7 +349,7 @@ func (a *App) speedControl(m *scoreModel) {
 			}).Children(func() {
 			ui.Column().Style(s.Align(s.Center), s.Gap(0)).Children(func() {
 				atTarget := func() bool { m.v.Get(); return m.bpm() == m.scale().Target }
-				ui.Text(func() string { m.v.Get(); return fmt.Sprintf("%s=%d", m.beatGlyph(), m.bpm()) }).
+				ui.Text(func() string { m.v.Get(); return fmt.Sprintf("%s = %d", m.beatGlyph(), m.bpm()) }).
 					Style(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(func() s.Color {
 						if atTarget() {
 							return cAccent
@@ -513,7 +521,7 @@ func (a *App) scoreStatus(m *scoreModel) {
 // heatmap is errors per measure; clicking a cell loops that measure.
 func heatmap(errors []int, loop *score.Measures, maxW float32, pick func(int)) {
 	ramp := []float32{0, 0.3, 0.6, 0.95}
-	ui.Row().Style(s.Gap(3), s.MaxWidth(maxW), s.Overflow(s.ScrollX), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Gap(2), s.MaxWidth(maxW), s.Overflow(s.ScrollX), s.NoShrink(true)).Children(func() {
 		for i, e := range errors {
 			lv := practice.HeatLevel(e)
 			ink := cInk
@@ -521,7 +529,7 @@ func heatmap(errors []int, loop *score.Measures, maxW float32, pick func(int)) {
 				ink = s.Hex("#FFFFFF")
 			}
 			bg := cChip.Mix(cWrong, ramp[lv])
-			cell := ui.Column().Style(s.Width(36), s.Height(40), s.Align(s.Center), s.Justify(s.Center), s.Radius(6), s.Background(bg), s.NoShrink(true), s.Cursor(s.CursorPointer)).
+			cell := ui.Column().Style(s.Width(28), s.Height(40), s.Align(s.Center), s.Justify(s.Center), s.Radius(6), s.Background(bg), s.NoShrink(true), s.Cursor(s.CursorPointer)).
 				Label(fmt.Sprintf("第 %d 小节，%d 处错", i+1, e))
 			if loop != nil && loop.Contains(i) {
 				cell.Style(s.BorderWidth(2), s.BorderColor(cAccent))

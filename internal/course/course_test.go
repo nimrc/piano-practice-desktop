@@ -136,7 +136,7 @@ func TestProgress(t *testing.T) {
 	pass := Attempt{TempoMode: true, Hands: score.BothHands, Percent: 100, Bpm: 88, Result: practice.PassResult{Pitch: 95, Rhythm: &rhythm}}
 	slow := pass
 	slow.Percent, slow.Bpm = 68, 60
-	if p := ProgressOf(0, Record{Attempts: []Attempt{slow}}, State{LearnedThrough: -1}, c, 88); p.Status != Practicing || p.MissingLine() != "还差：原速（最快 ♩=60 / 88）" {
+	if p := ProgressOf(0, Record{Attempts: []Attempt{slow}}, State{LearnedThrough: -1}, c, 88); p.Status != Practicing || p.MissingLine() != "还差：原速（最快 ♩ = 60 / 88）" {
 		t.Errorf("slow pass: %v %q", p.Status, p.MissingLine())
 	}
 	if p := ProgressOf(0, Record{Attempts: []Attempt{slow, pass}}, State{LearnedThrough: -1}, c, 88); p.Status != Passed || p.ResultLine() != "过关 95 分 · 原速" {

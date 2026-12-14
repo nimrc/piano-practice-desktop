@@ -88,7 +88,7 @@ func (a *App) metronomePage() {
 	sigs := [][2]int{{2, 4}, {3, 4}, {4, 4}, {6, 8}}
 	showOptions := ui.NewSignal(false)
 	ui.Column().Style(sFill).Children(func() {
-		a.header(func() string { return "节拍器" }, func() {
+		a.header(func() string { return "节拍器" }, func(_ func() bool) {
 			ui.Spacer()
 			choice([]string{"2/4", "3/4", "4/4", "6/8"}, func() int {
 				p := prefs.Get()
@@ -147,15 +147,17 @@ func (a *App) metronomePage() {
 			ui.Box().Style(s.Width(6))
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.PaddingX(20), s.PaddingBottom(12), s.Gap(12)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(16), s.Align(s.Start), s.PaddingTop(8)).Children(func() {
+			// The two cards, equal in height, centred in the room above the keys.
+			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Justify(s.Center)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Stretch)).Children(func() {
 				// Tempo.
 				ui.Column().Style(sCard, s.Grow(1.3), s.Basis(0), s.Gap(16), s.Padding(24)).Children(func() {
 					ui.Row().Style(s.Align(s.End), s.Gap(4)).Children(func() {
-						ui.Text("♩=").Style(s.FontSize(24), s.TextColor(cSecondary), s.PaddingBottom(18))
+						ui.Text("♩ =").Style(s.FontSize(24), s.TextColor(cSecondary), s.PaddingBottom(18), s.NoWrap(true))
 						ui.Text(func() string { return fmt.Sprint(prefs.Get().Bpm) }).Label("速度").Style(s.FontSize(104), s.FontWeight(s.Light), s.TextColor(cInk))
-						ui.Text(func() string { p := prefs.Get(); return fmt.Sprintf(" · %d/%d", p.Beats, p.Unit) }).Style(s.FontSize(24), s.TextColor(cSecondary), s.PaddingBottom(18))
+						ui.Text(func() string { p := prefs.Get(); return fmt.Sprintf(" · %d/%d", p.Beats, p.Unit) }).Style(s.FontSize(24), s.TextColor(cSecondary), s.PaddingBottom(18), s.NoWrap(true))
 						ui.Spacer()
-						ui.PrimaryButton("打拍测速").Tooltip("跟着心里的拍子连点几下").OnClick(func() {
+						ui.Button("打拍测速").Tooltip("跟着心里的拍子连点几下").OnClick(func() {
 							if b, ok := tap.Tap(store.NowMs()); ok {
 								update(func(x *metronomePrefs) { x.Bpm = b })
 							}
@@ -298,6 +300,7 @@ func (a *App) metronomePage() {
 						ui.Text("节奏检测已关闭（节拍器选项里可开）").Style(sMuted)
 					})
 				})
+			})
 			})
 			a.keyboard(Keyboard{Lo: 48, Hi: 72, Height: 104})
 		})

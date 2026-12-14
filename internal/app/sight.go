@@ -164,7 +164,7 @@ func (a *App) sightPage() {
 	})
 	showOptions := ui.NewSignal(false)
 	ui.Column().Style(sFill).Children(func() {
-		a.header(func() string { return "识谱" }, func() {
+		a.header(func() string { return "识谱" }, func(_ func() bool) {
 			ui.Spacer()
 			choice([]string{"高音", "低音", "大谱表"}, func() int {
 				for i, c := range practice.ClefChoices {

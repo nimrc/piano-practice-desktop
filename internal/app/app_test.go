@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/nimrc/piano-practice-desktop/content"
@@ -143,5 +144,82 @@ func TestMusicalTyping(t *testing.T) {
 	}
 	if fmt.Sprint(got) != "[60 63 67]" {
 		t.Fatalf("played %v", got)
+	}
+}
+
+// During 示范 only its own button reads 停止示范; the primary button still
+// starts practice, ending the demo.
+func TestDemoToolbar(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.Page.Set(PageScore)
+	if !a.OpenCourse("beyer", 0) {
+		t.Fatal("cannot open beyer 0")
+	}
+	tt.Frame()
+	m := a.scoreModel
+	if err := tt.Click("示范"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if m.act != demo {
+		t.Fatalf("activity %v, want demo", m.act)
+	}
+	stops := 0
+	for _, s := range tt.Texts() {
+		if s == "停止示范" {
+			stops++
+		}
+	}
+	if stops != 1 || !tt.HasText("从头开始") {
+		t.Fatalf("%d 停止示范; texts: %v", stops, strings.Join(tt.Texts(), " | "))
+	}
+	from := m.cursor
+	time.Sleep(1500 * time.Millisecond)
+	tt.Frame()
+	if m.cursor == from {
+		t.Errorf("demo cursor did not move from step %d", from)
+	}
+	if err := tt.Click("从头开始"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if m.act == demo || tt.HasText("停止示范") {
+		t.Fatalf("still demo after 从头开始: activity %v", m.act)
+	}
+}
+
+// 起始速度 moves 慢速; 原速 stays the piece's own tempo.
+func TestStartTempo(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.UpdateSettings(func(x *store.Settings) { x.StartBpm = 72 })
+	a.Page.Set(PageScore)
+	if !a.OpenCourse("beyer", 3) {
+		t.Fatal("cannot open beyer 3")
+	}
+	tt.Frame()
+	m := a.scoreModel
+	target := a.Piece.Peek().QuarterBpm * m.beatUnit() / 4
+	if want := min(72*m.beatUnit()/4, target); m.bpm() != want || m.targetBpm() != target {
+		t.Fatalf("opens at %d (原速 %d), want %d (原速 %d)", m.bpm(), m.targetBpm(), want, target)
+	}
+	a.UpdateSettings(func(x *store.Settings) { x.StartBpm = 60 })
+	tt.Frame()
+	if want := min(60*m.beatUnit()/4, target); m.bpm() != want {
+		t.Fatalf("after 起始速度 60: %d, want %d", m.bpm(), want)
+	}
+}
+
+// A search that finds nothing says so.
+func TestSearchEmpty(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.Query.Set("zzzz")
+	tt.Frame()
+	if !tt.HasText("没有找到曲目") {
+		t.Fatal("no empty state")
+	}
+	a.Query.Set("小星星")
+	tt.Frame()
+	if tt.HasText("没有找到曲目") {
+		t.Fatal("empty state with a match")
 	}
 }

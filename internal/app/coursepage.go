@@ -80,7 +80,7 @@ func (a *App) coursePage() {
 			a.Version.Get()
 			b, _ := a.BookOf(a.Book.Get())
 			return b.Zh + " · 课程总览"
-		}, func() {
+		}, func(_ func() bool) {
 			ui.Spacer()
 			ui.DynamicOn(func() int { return a.Version.Get() }, func(int) {
 				books := a.Books()
@@ -173,7 +173,7 @@ func (a *App) courseHero(b course.Book, entries []course.Entry, progress []cours
 				ui.Text(title).Style(s.FontSize(28), s.FontWeight(s.Bold), s.TextColor(cInk))
 				if current >= 0 {
 					e := entries[current]
-					parts := []string{fmt.Sprintf("%s · %s · ♩=%d", e.Key, e.Time, e.BPM)}
+					parts := []string{fmt.Sprintf("%s · %s · ♩ = %d", e.Key, e.Time, e.BPM)}
 					if e.Focus != "" {
 						parts = append(parts, e.Focus)
 					}
@@ -194,11 +194,14 @@ func (a *App) courseHero(b course.Book, entries []course.Entry, progress []cours
 			}
 			fig(fmt.Sprint(passed), "已过关", cInk)
 			fig(fmt.Sprint(len(entries)), b.Unit, cSecondary)
-			label := "▶ 继续练习"
+			label := "继续练习"
 			if current < 0 {
-				label = "▶ 复习"
+				label = "复习"
 			}
-			ui.PrimaryButton(label).Label(strings.TrimPrefix(label, "▶ ")).Tooltip("空格").Disabled(target < 0).OnClick(cont)
+			ui.PrimaryButton("").Label(label).Tooltip("空格").Disabled(target < 0).OnClick(cont).Children(func() {
+				ui.Icon(playIcon).Style(s.Width(12), s.Height(12))
+				ui.Text(label).Style(s.NoWrap(true))
+			})
 		})
 		var ruler ui.Element
 		ruler = ui.Box().Label(fmt.Sprintf("全书进度：已过关 %d / %d", passed, len(entries))).Style(s.Width(s.Fill), s.Height(40), s.MarginTop(6)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -264,7 +267,7 @@ func (a *App) entryCard(e course.Entry, p course.Progress, current bool, onClick
 		ui.Column().Style(s.Grow(1), s.Gap(2), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
 				ui.Text(e.Label).Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(cInk))
-				ui.Text(fmt.Sprintf("%s · %s · ♩=%d", e.Key, e.Time, e.BPM)).Style(sSmall, s.MaxLines(1))
+				ui.Text(fmt.Sprintf("%s · %s · ♩ = %d", e.Key, e.Time, e.BPM)).Style(sSmall, s.MaxLines(1))
 			})
 			var tags []string
 			for _, t := range []string{e.Title, e.Focus} {

@@ -122,7 +122,7 @@ func (a *App) intervalPage() {
 	})
 	showOptions := ui.NewSignal(false)
 	ui.Column().Style(sFill).Children(func() {
-		a.header(func() string { return "音程" }, func() {
+		a.header(func() string { return "音程" }, func(_ func() bool) {
 			ui.Spacer()
 			choice([]string{"弹出第二个音", "识别谱上音程", "听辨音程"}, func() int {
 				for i, m := range practice.QuizModes {
@@ -179,7 +179,7 @@ func (a *App) intervalPage() {
 						case practice.Ear:
 							return "听两个音，判断音程"
 						}
-						return fmt.Sprintf("从 %s %s弹一个 %s", q.Root.Label(set.Naming, true), q.Direction.Zh(), q.Interval.Zh())
+						return fmt.Sprintf("从 %s %s弹一个%s", q.Root.Label(set.Naming, true), q.Direction.Zh(), q.Interval.Zh())
 					}).Style(s.FontSize(22), s.FontWeight(s.Semibold), s.TextColor(cInk))
 					ui.Text(func() string { v.Get(); return fb.text }).Style(s.FontSize(17), s.TextColor(func() s.Color { v.Get(); return feedbackColor(fb.kind) }))
 				})

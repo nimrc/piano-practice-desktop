@@ -267,7 +267,7 @@ func (p Progress) tempoLabel(bpm int) string {
 	if bpm >= p.Target {
 		return "原速"
 	}
-	return fmt.Sprintf("♩=%d", bpm)
+	return fmt.Sprintf("♩ = %d", bpm)
 }
 
 func (p Progress) ResultLine() string {
@@ -303,11 +303,11 @@ func (p Progress) MissingLine() string {
 		return "还差：双手"
 	case TempoMissing:
 		if m.Needed == p.Target {
-			return fmt.Sprintf("还差：原速（最快 ♩=%d / %d）", m.Fastest, p.Target)
+			return fmt.Sprintf("还差：原速（最快 ♩ = %d / %d）", m.Fastest, p.Target)
 		}
-		return fmt.Sprintf("还差：速度 ♩=%d（最快 ♩=%d）", m.Needed, m.Fastest)
+		return fmt.Sprintf("还差：速度 ♩ = %d（最快 ♩ = %d）", m.Needed, m.Fastest)
 	case ScoreMissing:
-		t := fmt.Sprintf("♩=%d 以上", m.Tempo)
+		t := fmt.Sprintf("♩ = %d 以上", m.Tempo)
 		if m.Tempo == p.Target {
 			t = "原速"
 		}

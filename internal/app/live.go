@@ -42,7 +42,7 @@ func (a *App) livePage() {
 		return out
 	}
 	ui.Column().Style(sFill).Children(func() {
-		a.header(func() string { return "实时" }, func() {
+		a.header(func() string { return "实时" }, func(_ func() bool) {
 			ui.Spacer()
 			ui.Text(func() string {
 				if a.Pedal.Get() {
@@ -58,22 +58,21 @@ func (a *App) livePage() {
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.PaddingX(20), s.PaddingBottom(12), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Gap(24), s.Align(s.Center), s.Height(84)).Children(func() {
-				ui.Text(func() string {
-					set := a.Settings.Get()
-					var names []string
-					for _, n := range spelled(shown()) {
-						names = append(names, n.Label(set.Naming, true))
-					}
-					if len(names) == 0 {
-						return "--"
-					}
-					return strings.Join(names, "  ")
-				}).Style(s.FontSize(48), s.FontWeight(s.Semibold), s.TextColor(func() s.Color {
-					if live() {
-						return cInk
-					}
-					return cSecondary
-				}))
+				ui.Show(func() bool { return len(shown()) > 0 }, func() {
+					ui.Text(func() string {
+						set := a.Settings.Get()
+						var names []string
+						for _, n := range spelled(shown()) {
+							names = append(names, n.Label(set.Naming, true))
+						}
+						return strings.Join(names, "  ")
+					}).Style(s.FontSize(48), s.FontWeight(s.Semibold), s.TextColor(func() s.Color {
+						if live() {
+							return cInk
+						}
+						return cSecondary
+					}))
+				})
 				ui.Column().Style(s.Gap(2)).Children(func() {
 					chord := func() string {
 						set := a.Settings.Get()
@@ -92,9 +91,17 @@ func (a *App) livePage() {
 							return "弹 MIDI 键盘、点下面的屏幕琴键，或用电脑键盘 A S D F…"
 						}
 						return ""
-					}).Style(s.FontSize(20), s.FontWeight(s.Semibold), s.TextColor(func() s.Color {
-						if chord() != "" {
+					}).Style(s.FontSize(20), s.FontWeight(func() s.Weight {
+						if len(shown()) == 0 {
+							return s.Regular
+						}
+						return s.Semibold
+					}), s.TextColor(func() s.Color {
+						switch {
+						case chord() != "":
 							return cAccent
+						case len(shown()) == 0:
+							return cSecondary
 						}
 						return cText
 					}))

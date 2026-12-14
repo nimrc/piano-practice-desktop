@@ -390,7 +390,7 @@ func (m *scoreModel) finishPass(strictTempo bool, nanos int64) {
 			next := scale.Next(bpm, r, true, set.LadderScore)
 			if next != bpm {
 				m.setBpm(next)
-				msg += fmt.Sprintf("  → 速度提到 %s=%d", m.beatGlyph(), next)
+				msg += fmt.Sprintf("  → 速度提到 %s = %d", m.beatGlyph(), next)
 				if next == m.targetBpm() {
 					msg += "（原速）"
 				}

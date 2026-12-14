@@ -13,8 +13,25 @@ import (
 	"github.com/nimrc/piano-practice-desktop/internal/store"
 )
 
-// Version is the app's version, shown in 关于.
-var Version = "0.1.0"
+// Version is the app's version: mygo.json's, linked into the build.
+func Version() string {
+	if v := mygo.App.Version(); v != "" {
+		return v
+	}
+	return "dev"
+}
+
+// handsCredit names where the robot hands come from.
+const handsCredit = "机器手的代码和模型来自 github.com/csimpkins22/mechanical-pianist（该仓库没有许可证）。"
+
+// ShowAbout is 关于钢琴练习: the version and the credits.
+func ShowAbout() {
+	credits := "乐谱字体 Bravura（SIL OFL）。钢琴采样 FreePats Upright Piano KW。图标 Lucide（ISC）。"
+	if handsBuilt {
+		credits = handsCredit + "\n" + credits
+	}
+	mygo.App.ShowAboutPanel(mygo.AboutPanelOptions{ApplicationName: "钢琴练习", ApplicationVersion: Version(), Credits: credits})
+}
 
 // OpenSettings shows the Settings window (⌘,), one at a time.
 func (a *App) OpenSettings() {
@@ -77,8 +94,8 @@ func (a *App) settingsView() {
 					})
 				}
 			}, func() {
-				settingRow("起始速度", fmt.Sprintf("慢速：曲子先按这个速度练，默认 ♩=%d。原速始终是每首曲子自己的速度", practice.SlowQuarterBpm), func() {
-					stepper(func() int { return set().StartBpm }, func(v int) { a.UpdateSettings(func(x *store.Settings) { x.StartBpm = v }) }, 30, 200, 5, "♩=%d")
+				settingRow("起始速度", fmt.Sprintf("慢速，默认 ♩ = %d；原速是每首曲子自己的速度", practice.SlowQuarterBpm), func() {
+					stepper(func() int { return set().StartBpm }, func(v int) { a.UpdateSettings(func(x *store.Settings) { x.StartBpm = v }) }, 30, 200, 5, "♩ = %d")
 				})
 				settingRow("渐进提速", "按速度模式下过关后升一档，到原速为止", func() {
 					toggle("渐进提速", func() bool { return set().AutoSpeedUp }, func(v bool) { a.UpdateSettings(func(x *store.Settings) { x.AutoSpeedUp = v }) })
@@ -122,7 +139,7 @@ func (a *App) settingsView() {
 						ui.Text(fmt.Sprintf("%d 天", st.StreakDays)).Style(sBody, s.TextColor(cAccent))
 					})
 					settingRow("累计命中音符", "", func() { ui.Text(fmt.Sprintf("%d 个", st.TotalHits)).Style(sBody) })
-					settingRow("版本", "", func() { ui.Text(Version).Style(sMuted) })
+					settingRow("版本", "", func() { ui.Text(Version()).Style(sMuted) })
 				})
 			})
 		})

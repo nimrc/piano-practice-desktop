@@ -93,7 +93,7 @@ func (a *App) Menu() *mygo.Menu {
 	}
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "钢琴练习", Submenu: []*mygo.MenuItem{
-			{Role: mygo.RoleAbout},
+			{Label: "关于钢琴练习", Click: func(*mygo.MenuItem, *mygo.Window) { ShowAbout() }},
 			sep,
 			{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.do(a.OpenSettings) }},
 			sep,

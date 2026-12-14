@@ -29,7 +29,7 @@ func main() {
 			Title:         "钢琴练习",
 			Width:         1320,
 			Height:        880,
-			MinWidth:      940,
+			MinWidth:      980,
 			MinHeight:     640,
 			StateKey:      "main",
 			TitleBarStyle: mygo.TitleBarHiddenInset,
