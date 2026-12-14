@@ -104,12 +104,12 @@ func TestTempoRule(t *testing.T) {
 	if virginia.BPM != 80 {
 		t.Fatalf("《把我带回弗吉尼故乡》 is ♩=%d, want 80", virginia.BPM)
 	}
-	s := practice.NewTempoScale(virginia.TargetBpm(), virginia.BeatUnit())
+	s := practice.NewTempoScale(virginia.TargetBpm(), virginia.BeatUnit(), 0)
 	if s.Target != 80 || s.Slow != 60 {
 		t.Errorf("Virginia scale: target %d slow %d", s.Target, s.Slow)
 	}
 	for _, e := range entries(t, Beyer) {
-		s := practice.NewTempoScale(e.TargetBpm(), e.BeatUnit())
+		s := practice.NewTempoScale(e.TargetBpm(), e.BeatUnit(), 0)
 		if s.Target != e.BPM*e.BeatUnit()/4 {
 			t.Errorf("%s: target %d", e.StoreKey(), s.Target)
 		}
@@ -136,7 +136,7 @@ func TestProgress(t *testing.T) {
 	pass := Attempt{TempoMode: true, Hands: score.BothHands, Percent: 100, Bpm: 88, Result: practice.PassResult{Pitch: 95, Rhythm: &rhythm}}
 	slow := pass
 	slow.Percent, slow.Bpm = 68, 60
-	if p := ProgressOf(0, Record{Attempts: []Attempt{slow}}, State{LearnedThrough: -1}, c, 88); p.Status != Practicing || p.MissingLine() != "还差：原速（最快 ♩=60 / 88）" {
+	if p := ProgressOf(0, Record{Attempts: []Attempt{slow}}, State{LearnedThrough: -1}, c, 88); p.Status != Practicing || p.MissingLine() != "还差：原速（最快 ♩ = 60 / 88）" {
 		t.Errorf("slow pass: %v %q", p.Status, p.MissingLine())
 	}
 	if p := ProgressOf(0, Record{Attempts: []Attempt{slow, pass}}, State{LearnedThrough: -1}, c, 88); p.Status != Passed || p.ResultLine() != "过关 95 分 · 原速" {

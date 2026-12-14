@@ -2,6 +2,9 @@
 // interpretation and performance layers, bundled from source by build.sh.
 // Swift calls the global `Hands`; poses come back in one Float64Array.
 import { planChecked } from './upstream/src/app/plan';
+import { decodePlan, encodePlan } from './upstream/src/app/planCodec';
+import { revive } from './upstream/src/app/planner';
+import { linkFingers, unlinkPlan } from './upstream/src/performance/MotionPlanner';
 import { poseHand } from './upstream/src/performance/HandPoser';
 import { FINGERS, THUMB, thumbBase } from './upstream/src/core/handGeometry';
 import { KEYS } from './upstream/src/core/keyboard';
@@ -85,6 +88,24 @@ function writeHand(o: number, h: Hand, t: number) {
   for (let f = 1; f <= 5; f++) out[o++] = effort[f] ?? 0;
 }
 
+// JavaScriptCore has no TextEncoder / TextDecoder, which planCodec uses.
+const g = globalThis as any;
+g.TextEncoder ??= class {
+  encode(s: string): Uint8Array {
+    const b = unescape(encodeURIComponent(s));
+    const out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+    return out;
+  }
+};
+g.TextDecoder ??= class {
+  decode(a: Uint8Array): string {
+    let b = '';
+    for (let i = 0; i < a.length; i += 0x8000) b += String.fromCharCode(...a.subarray(i, i + 0x8000));
+    return decodeURIComponent(escape(b));
+  }
+};
+
 (globalThis as any).Hands = {
   out,
   /** the rig's constants and the keyboard, as JSON */
@@ -101,6 +122,24 @@ function writeHand(o: number, h: Hand, t: number) {
     const r = planChecked(score, overrides);
     timeline = r.timeline;
     return `${score.notes.length} notes, ${r.rounds} refingering rounds`;
+  },
+  /** the current plan as bytes (planCodec), for the app's cache; null without one */
+  save(): Uint8Array | null {
+    if (!timeline) return null;
+    unlinkPlan(timeline.plan);
+    try {
+      return encodePlan({ secPerWhole, timeline });
+    } finally {
+      for (const track of Object.values(timeline.plan.hands)) linkFingers(track.fingers);
+    }
+  },
+  /** takes back a plan from save */
+  restore(bytes: Uint8Array): boolean {
+    const copy = bytes.slice();
+    const data = decodePlan(copy.buffer) as { secPerWhole: number; timeline: PerformanceTimeline };
+    timeline = revive({ perf: null as never, timeline: data.timeline }).timeline;
+    secPerWhole = data.secPerWhole;
+    return true;
   },
   /** fills out with the poses at `whole` whole notes into the piece; false before a plan */
   pose(whole: number): boolean {

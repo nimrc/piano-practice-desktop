@@ -60,6 +60,7 @@ type Settings struct {
 	Pass          course.Criteria
 	ScoreZoom     int
 	Tolerance     practice.Tolerance
+	StartBpm      int // 起始速度: 慢速 as quarter notes a minute
 	CheckDuration bool
 	Book          string
 }
@@ -76,7 +77,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		Appearance: System, ShowLandmarks: true, AutoSpeedUp: true, LadderScore: 90,
 		OtherVolume: 80, TeacherVolume: 70, ShowTeacher: true, ShowHands: true, HandsPlace: HandsPlace{X: 1, Y: 1},
-		Pass: course.DefaultCriteria(), ScoreZoom: 100, Tolerance: practice.Standard, Book: "beyer",
+		Pass: course.DefaultCriteria(), ScoreZoom: 100, Tolerance: practice.Standard, StartBpm: practice.SlowQuarterBpm, Book: "beyer",
 	}
 }
 

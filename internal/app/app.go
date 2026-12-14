@@ -42,10 +42,6 @@ func (p Page) Zh() string {
 	return [...]string{"实时", "识谱", "跟弹", "教程", "音程", "节拍器"}[p]
 }
 
-func (p Page) Glyph() string {
-	return [...]string{"♪", "♩", "♫", "▤", "⇅", "◭"}[p]
-}
-
 type MidiStatus int
 
 const (

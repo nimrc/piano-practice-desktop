@@ -449,18 +449,21 @@ func (l *layout) extents(ms []int, r staffRef) (above, below float32) {
 			continue
 		}
 		c := l.info[i].clefs[r]
+		notes := float32(0)
 		for _, n := range pm[i].Notes {
 			if n.Staff != r.staff && !(n.Staff == 0 && r.staff == 1) || n.Rest {
 				continue
 			}
 			s := n.StaffStep()
 			top := c.bottom + 8
-			above = max(above, float32(s-top)/2+3.8)
+			notes = max(notes, float32(s-top)/2+3.8)
 			below = max(below, float32(c.bottom-s)/2+3.8)
 		}
+		above = max(above, notes)
 		for _, d := range pm[i].Directions {
 			if d.Staff == r.staff && d.Words != "" && d.Placement != "below" {
-				above = max(above, 4)
+				// Words go above the notes and their stems (see directions).
+				above = max(above, 4, notes+1.6)
 			}
 		}
 		for _, b := range []score.Barline{pm[i].Left, pm[i].Right} {
@@ -986,7 +989,7 @@ func (l *layout) drawPartMeasure(i, p int, m *score.Measure, box MeasureBox, sys
 		}
 		l.marks(i, p, c)
 	}
-	l.directions(p, m, box)
+	l.directions(p, m, box, chords)
 }
 
 func (l *layout) stemUp(c *chord, multi bool) bool {
@@ -1546,7 +1549,7 @@ func (l *layout) fingering(f string, cx, y float32) {
 	}
 }
 
-func (l *layout) directions(p int, m *score.Measure, box MeasureBox) {
+func (l *layout) directions(p int, m *score.Measure, box MeasureBox, chords []*chord) {
 	sp := l.sp
 	staves := max(1, l.sh.Parts[p].Staves)
 	for _, d := range m.Directions {
@@ -1576,6 +1579,19 @@ func (l *layout) directions(p int, m *score.Measure, box MeasureBox) {
 			y := aboveY
 			if d.Placement == "below" {
 				y = belowY
+			} else {
+				// Clear the staff's heads and upward stems.
+				for _, c := range chords {
+					if c.r != r || c.rest {
+						continue
+					}
+					for _, h := range c.headY {
+						y = min(y, h-1.6*sp)
+					}
+					if c.up {
+						y = min(y, c.stemY-0.8*sp)
+					}
+				}
 			}
 			l.text(d.Words, x, y, 1.5*sp, true)
 		}

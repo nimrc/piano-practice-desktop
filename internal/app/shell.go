@@ -184,25 +184,31 @@ func (a *App) pianoKey(c *ui.Context, ev ui.KeyEvent, down bool) bool {
 
 // header is a page's toolbar in the title bar: its title, its controls,
 // then the MIDI keyboard's status.
-func (a *App) header(title func() string, controls func()) {
+func (a *App) header(title func() string, controls func(roomy func() bool)) {
 	c := ui.Current()
 	bar := c.TitleBar()
 	showDevices := ui.NewSignal(false)
-	ui.Row().DragWindow().Style(s.Dynamic(func() s.Attr {
+	var row ui.Element
+	// A narrow window keeps the MIDI status to its dot.
+	roomy := func() bool { return row.Size().Get().Width >= 980 }
+	row = ui.Row().DragWindow().Style(s.Dynamic(func() s.Attr {
 		b := bar.Get()
-		left := float32(16)
+		left := float32(20)
 		if !a.SidebarShown.Get() {
 			left = max(left, b.Left+12)
 		}
 		return s.Of(s.Width(s.Fill), s.Height(max(b.Height, 52)), s.PaddingLeft(left), s.PaddingRight(14), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
-	})).Children(func() {
+	}))
+	row.Children(func() {
 		ui.Text(title).Style(s.FontSize(15), s.FontWeight(s.Bold), s.TextColor(cInk), s.MaxLines(1), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(40))
-		controls()
+		controls(roomy)
 		midiBtn := ui.Button("").Label("MIDI 键盘").Tooltip("MIDI 键盘的连接状态与设备").OnClick(func() { showDevices.Set(!showDevices.Peek()) })
 		midiBtn.Children(func() {
 			ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
 				ui.Text(func() string { m, _, _ := a.midiStatus(); return m }).Style(s.FontSize(11), s.TextColor(func() s.Color { _, c, _ := a.midiStatus(); return c }))
-				ui.Text(func() string { _, _, t := a.midiStatus(); return t }).Style(s.FontSize(12), s.MaxWidth(150), s.MaxLines(1), s.Ellipsis("…"))
+				ui.Show(roomy, func() {
+					ui.Text(func() string { _, _, t := a.midiStatus(); return t }).Style(s.FontSize(12), s.MaxWidth(150), s.MaxLines(1), s.Ellipsis("…"))
+				})
 			})
 		})
 		ui.Popover(midiBtn, showDevices, func(panel ui.Element) { a.devicesPanel(panel) }, ui.Placement{Side: ui.SideBottom, Offset: 6})
@@ -266,7 +272,10 @@ func (a *App) devicesPanel(panel ui.Element) {
 
 // Sidebar.
 
-type navItem struct{ id, label, badge, access string }
+type navItem struct {
+	id, label, badge, access string
+	icon                     *ui.SVG
+}
 
 func (a *App) sidebar(c *ui.Context) {
 	bar := c.TitleBar()
@@ -293,10 +302,16 @@ func (a *App) sidebar(c *ui.Context) {
 		ui.Box().Style(s.Width(s.Fill), s.PaddingX(12), s.PaddingBottom(8)).Children(func() {
 			ui.SearchField(a.Query).Placeholder("搜索曲目（⌘F）").Label("搜索曲目").Ref(&a.searchEl).Style(s.Width(s.Fill))
 		})
+		ui.Show(func() bool { return a.Query.Get() != "" && !a.searchHits() }, func() {
+			ui.Column().Style(s.Width(s.Fill), s.PaddingX(16), s.PaddingY(10), s.Gap(2)).Children(func() {
+				ui.Text("没有找到曲目").Style(sBody, s.TextColor(cSecondary))
+				ui.Text(func() string { return "没有和“" + a.Query.Get() + "”匹配的曲目" }).Style(sSmall)
+			})
+		})
 		ui.Sidebar(sel, func() {
 			ui.SidebarSection("练习", nil, func() {
 				for _, p := range []Page{PageLive, PageSight, PageInterval, PageMetronome} {
-					ui.SidebarItem(pageIDs[p], nil, p.Glyph()+"  "+p.Zh()).Label(p.Zh())
+					ui.SidebarItem(pageIDs[p], pageIcons[p], p.Zh())
 				}
 			})
 			ui.DynamicOn(func() string {
@@ -308,14 +323,10 @@ func (a *App) sidebar(c *ui.Context) {
 				return strings.Join(ids, "\x01")
 			}, func(string) {
 				for _, b := range a.Books() {
-					title := b.Zh
-					if b.Title != b.Zh {
-						title += " · " + b.Title
-					}
-					ui.SidebarSection(title, openOf(b.ID), func() {
+					ui.SidebarSection(b.Zh, openOf(b.ID), func() {
 						ui.Dynamic(func() {
 							for _, it := range a.courseItems(b) {
-								el := ui.SidebarItem(it.id, nil, it.label).Label(it.access)
+								el := ui.SidebarItem(it.id, it.icon, it.label).Label(it.access)
 								if it.badge != "" {
 									el.Children(func() { ui.Text(it.badge).Style(s.FontSize(11), s.TextColor(cTertiary)) })
 								}
@@ -362,6 +373,28 @@ func (a *App) sidebar(c *ui.Context) {
 			OnKey(func(ev ui.KeyEvent) bool { return a.pianoKey(c, ev, true) }).
 			OnKeyUp(func(ev ui.KeyEvent) bool { return a.pianoKey(c, ev, false) })
 	})
+}
+
+// searchHits says whether any piece matches the sidebar's search.
+func (a *App) searchHits() bool {
+	a.Version.Get()
+	for _, b := range a.Books() {
+		if len(a.courseItems(b)) > 0 {
+			return true
+		}
+	}
+	q := strings.ToLower(a.Query.Get())
+	for _, bi := range a.BuiltIns {
+		if strings.Contains(strings.ToLower(bi.Zh+bi.Title), q) {
+			return true
+		}
+	}
+	for _, im := range a.Store.Imports() {
+		if strings.Contains(strings.ToLower(im.Name), q) {
+			return true
+		}
+	}
+	return false
 }
 
 var plusIcon = mustSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`)
@@ -450,7 +483,7 @@ func (a *App) courseItems(b course.Book) []navItem {
 				passed++
 			}
 		}
-		out = append(out, navItem{"course:" + b.ID, "◎  课程总览", fmt.Sprintf("%d/%d", passed, len(entries)), fmt.Sprintf("课程总览，已过关 %d / %d", passed, len(entries))})
+		out = append(out, navItem{"course:" + b.ID, "课程总览", fmt.Sprintf("%d/%d", passed, len(entries)), fmt.Sprintf("课程总览，已过关 %d / %d", passed, len(entries)), overviewIcon})
 	}
 	for i, e := range entries {
 		label := e.Label
@@ -461,7 +494,7 @@ func (a *App) courseItems(b course.Book) []navItem {
 			continue
 		}
 		p := course.ProgressOf(i, a.Store.Piece(e.StoreKey()), st, set.Pass, e.TargetBpm())
-		out = append(out, navItem{fmt.Sprintf("e:%s:%d", b.ID, i), p.Status.Glyph() + "  " + label, "", label + "，" + p.Status.Zh()})
+		out = append(out, navItem{fmt.Sprintf("e:%s:%d", b.ID, i), label, "", label + "，" + p.Status.Zh(), statusIcons[p.Status]})
 	}
 	return out
 }

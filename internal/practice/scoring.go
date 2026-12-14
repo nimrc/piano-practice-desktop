@@ -151,7 +151,8 @@ func HardestMeasure(passes [][]int, recent int) int {
 	return slices.Index(sum, top)
 }
 
-// SlowQuarterBpm is 慢速: the teacher's practice tempo, quarter note 60.
+// SlowQuarterBpm is 慢速 by default: the teacher's practice tempo, quarter
+// note 60. The 起始速度 setting overrides it.
 const SlowQuarterBpm = 60
 
 // MetronomeMarks are the marks on a mechanical metronome.
@@ -165,16 +166,21 @@ var MetronomeMarks = []int{
 // 慢速 and 原速, up to 120% of Target.
 type TempoScale struct {
 	Target int
-	// Slow is 慢速: quarter note 60 in the piece's beat unit, or the
-	// marked tempo when that is slower. Never faster than written.
+	// Slow is 慢速: the starting quarter tempo (default 60) in the piece's
+	// beat unit, or the marked tempo when that is slower. Never faster than
+	// written.
 	Slow  int
 	Max   int
 	Stops []int
 }
 
-// NewTempoScale makes the scale of a piece marked target beats of beatUnit a minute.
-func NewTempoScale(target, beatUnit int) TempoScale {
-	slow := min(SlowQuarterBpm*beatUnit/4, target)
+// NewTempoScale makes the scale of a piece marked target beats of beatUnit a
+// minute, whose 慢速 is startQuarter quarter notes a minute (0: the default).
+func NewTempoScale(target, beatUnit, startQuarter int) TempoScale {
+	if startQuarter <= 0 {
+		startQuarter = SlowQuarterBpm
+	}
+	slow := min(startQuarter*beatUnit/4, target)
 	top := int(math.Round(float64(target) * 1.2))
 	set := map[int]bool{target: true, slow: true}
 	for _, m := range MetronomeMarks {
