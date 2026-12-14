@@ -531,106 +531,135 @@ func (a *App) scoreSheet(m *scoreModel) {
 	var content ui.Element
 	var pressCancel func()
 	longFired := false
+	menuMeasure := -1
 	lastCursor := -2
-	sv := ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Background(cPaper), s.Radius(16))
-	sv.Children(func() {
-		content = ui.Box().Style(s.Width(s.Fill), s.Height(func() float32 {
-			loadedSig.Get()
-			width.Get()
-			a.Settings.Get()
-			if e := engraving(); e != nil {
-				return e.Height + 2*scoreMargin
-			}
-			return 200
-		})).
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				e := engraving()
-				if e == nil {
-					return
+	holder := ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+	var sv ui.Element
+	holder.Children(func() {
+		sv = ui.ScrollView().Style(sFill, s.Background(cPaper), s.Radius(16))
+		sv.Children(func() {
+			content = ui.Box().Style(s.Width(s.Fill), s.Height(func() float32 {
+				loadedSig.Get()
+				width.Get()
+				a.Settings.Get()
+				if e := engraving(); e != nil {
+					return e.Height + 2*scoreMargin
 				}
-				ox, oy := r.X+scoreMargin, r.Y+scoreMargin
-				if rg := m.region(); rg != nil {
-					for _, b := range e.MeasureRects(rg.Lo, rg.Hi) {
-						p.Fill(ui.Rect{X: ox + b.X, Y: oy + b.Y, W: b.W, H: b.H}, cLoop, 6)
+				return 200
+			})).
+				Draw(func(p *ui.Painter, r ui.Rect) {
+					e := engraving()
+					if e == nil {
+						return
 					}
-				}
-				if ms, tick, ok := m.stepPlace(m.cursor); ok {
-					if cr, ok := e.Cursor(ms, tick); ok {
-						p.Fill(ui.Rect{X: ox + cr.X, Y: oy + cr.Y, W: cr.W, H: cr.H}, cCursor, 4)
-					}
-				}
-				colors := m.noteColors()
-				e.Draw(p, ox, oy, p.Visible(), engrave.Paint{Ink: cMusic, NoteColor: func(k engrave.NoteKey) (s.Color, bool) {
-					c, ok := colors[k]
-					return c, ok
-				}})
-				// Tags over their steps, raised where they would overlap.
-				var placed []ui.Rect
-				for _, t := range m.tags {
-					ms, tick, ok := m.stepPlace(t.step)
-					if !ok {
-						continue
-					}
-					cr, ok := e.Cursor(ms, tick)
-					if !ok {
-						continue
-					}
-					col := cWrong
-					if t.kind == "missed" {
-						col = cMissed
-					}
-					l := p.ShapeText(t.text, s.Of(s.FontSize(11), s.FontWeight(s.Semibold)), 0)
-					box := ui.Rect{X: ox + cr.X - 4, Y: oy + cr.Y - l.Height - 10, W: l.Width + 8, H: l.Height + 4}
-					for moved := true; moved; {
-						moved = false
-						for _, q := range placed {
-							if box.X < q.X+q.W && q.X < box.X+box.W && box.Y < q.Y+q.H && q.Y < box.Y+box.H {
-								box.Y = q.Y - box.H - 2
-								moved = true
-							}
+					ox, oy := r.X+scoreMargin, r.Y+scoreMargin
+					if rg := m.region(); rg != nil {
+						for _, b := range e.MeasureRects(rg.Lo, rg.Hi) {
+							p.Fill(ui.Rect{X: ox + b.X, Y: oy + b.Y, W: b.W, H: b.H}, cLoop, 6)
 						}
 					}
-					placed = append(placed, box)
-					p.Fill(box, cTagBg, 5)
-					p.Text(l, box.X+4, box.Y+2, col)
-				}
-			}).
-			OnPointer(func(ev ui.PointerEvent) {
-				e := engraving()
-				if e == nil {
-					return
-				}
-				meas, ok := e.MeasureAt(ev.X-scoreMargin, ev.Y-scoreMargin)
-				switch ev.Kind {
-				case ui.PointerPress:
-					if !ok {
+					if ms, tick, ok := m.stepPlace(m.cursor); ok {
+						if cr, ok := e.Cursor(ms, tick); ok {
+							p.Fill(ui.Rect{X: ox + cr.X, Y: oy + cr.Y, W: cr.W, H: cr.H}, cCursor, 4)
+						}
+					}
+					colors := m.noteColors()
+					e.Draw(p, ox, oy, p.Visible(), engrave.Paint{Ink: cMusic, NoteColor: func(k engrave.NoteKey) (s.Color, bool) {
+						c, ok := colors[k]
+						return c, ok
+					}})
+					// Tags over their steps, raised where they would overlap.
+					var placed []ui.Rect
+					for _, t := range m.tags {
+						ms, tick, ok := m.stepPlace(t.step)
+						if !ok {
+							continue
+						}
+						cr, ok := e.Cursor(ms, tick)
+						if !ok {
+							continue
+						}
+						col := cWrong
+						if t.kind == "missed" {
+							col = cMissed
+						}
+						l := p.ShapeText(t.text, s.Of(s.FontSize(11), s.FontWeight(s.Semibold)), 0)
+						box := ui.Rect{X: ox + cr.X - 4, Y: oy + cr.Y - l.Height - 10, W: l.Width + 8, H: l.Height + 4}
+						for moved := true; moved; {
+							moved = false
+							for _, q := range placed {
+								if box.X < q.X+q.W && q.X < box.X+box.W && box.Y < q.Y+q.H && q.Y < box.Y+box.H {
+									box.Y = q.Y - box.H - 2
+									moved = true
+								}
+							}
+						}
+						placed = append(placed, box)
+						p.Fill(box, cTagBg, 5)
+						p.Text(l, box.X+4, box.Y+2, col)
+					}
+				}).
+				OnPointer(func(ev ui.PointerEvent) {
+					e := engraving()
+					if e == nil {
 						return
 					}
-					if ev.Button == 1 || ev.Mods&ui.Shift != 0 {
-						m.measureLongPress(meas)
-						return
-					}
-					longFired = false
-					pressCancel = c.After(500*time.Millisecond, func() {
-						longFired = true
-						m.measureLongPress(meas)
-					})
-				case ui.PointerRelease:
-					if pressCancel == nil {
-						return
-					}
-					pressCancel()
-					pressCancel = nil
-					if !longFired && ok && ev.Button == 0 {
-						m.measureTap(meas)
-					}
-				case ui.PointerCancel:
-					if pressCancel != nil {
+					meas, ok := e.MeasureAt(ev.X-scoreMargin, ev.Y-scoreMargin)
+					switch ev.Kind {
+					case ui.PointerPress:
+						if !ok {
+							return
+						}
+						if ev.Button == 1 {
+							menuMeasure = meas
+							return
+						}
+						if ev.Mods&ui.Shift != 0 {
+							m.measureLongPress(meas)
+							return
+						}
+						longFired = false
+						pressCancel = c.After(500*time.Millisecond, func() {
+							longFired = true
+							m.measureLongPress(meas)
+						})
+					case ui.PointerRelease:
+						if pressCancel == nil {
+							return
+						}
 						pressCancel()
 						pressCancel = nil
+						if !longFired && ok && ev.Button == 0 {
+							m.measureTap(meas)
+						}
+					case ui.PointerCancel:
+						if pressCancel != nil {
+							pressCancel()
+							pressCancel = nil
+						}
 					}
-				}
-			})
+				})
+		})
+		a.handsWindow(m, holder.Size())
+	})
+	content.ContextMenu(func(menu *ui.Menu) {
+		x := menuMeasure
+		if x < 0 || m.loaded == nil || m.busy() {
+			menu.Item("练习中不能改段落").Disabled(true)
+			return
+		}
+		n := x + 1
+		if m.mode == practice.Wait {
+			menu.Item(fmt.Sprintf("从第 %d 小节开始", n)).OnClick(func() { m.measureTap(x) })
+		}
+		menu.Item(fmt.Sprintf("循环第 %d 小节", n)).OnClick(func() { m.pickMeasure(x) })
+		if m.loopOn && (x < m.loopLo || x > m.loopHi) {
+			menu.Item(fmt.Sprintf("把循环扩展到第 %d 小节", n)).OnClick(func() { m.measureLongPress(x) })
+		}
+		if m.loopOn {
+			menu.Separator()
+			menu.Item("取消循环").Shortcut(ui.Cmd, ui.KeyL).OnClick(func() { m.setLoopOn(false) })
+		}
 	})
 	ui.Effect(func() {
 		width.Set(sv.Size().Get().Width)
@@ -755,6 +784,15 @@ func (a *App) optionsPanel(panel ui.Element, m *scoreModel, open *ui.Signal[bool
 			settingRow("琴键提示", "在屏幕琴键上标出下一个音", func() {
 				toggle("琴键提示", func() bool { m.v.Get(); return m.keyHint }, func(v bool) { m.keyHint = v; m.bump() })
 			})
+			if set.ShowHands && m.mode == practice.Wait {
+				settingRow("看当前手型", "等待模式下显示当前音的机器手位置", func() {
+					toggle("看当前手型", func() bool { m.v.Get(); return m.previewHands }, func(v bool) {
+						m.previewHands = v
+						m.previewRobot()
+						m.bump()
+					})
+				})
+			}
 			if m.loaded != nil && m.loaded.Score.HasTeacher() {
 				settingRow("显示老师声部", "", func() {
 					toggle("显示老师声部", func() bool { return a.Settings.Get().ShowTeacher }, func(v bool) {

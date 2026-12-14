@@ -56,6 +56,7 @@ type Settings struct {
 	TeacherMuted  bool
 	ShowTeacher   bool
 	ShowHands     bool
+	HandsPlace    HandsPlace
 	Pass          course.Criteria
 	ScoreZoom     int
 	Tolerance     practice.Tolerance
@@ -63,10 +64,18 @@ type Settings struct {
 	Book          string
 }
 
+// HandsPlace is where the robot hands window sits over the score: X and Y
+// from 0 to 1 across the room it has, Dock -1 / 1 tucked into the left or
+// right edge.
+type HandsPlace struct {
+	X, Y float32
+	Dock int
+}
+
 func DefaultSettings() Settings {
 	return Settings{
-		Appearance: Dark, ShowLandmarks: true, AutoSpeedUp: true, LadderScore: 90,
-		OtherVolume: 80, TeacherVolume: 70, ShowTeacher: true, ShowHands: true,
+		Appearance: System, ShowLandmarks: true, AutoSpeedUp: true, LadderScore: 90,
+		OtherVolume: 80, TeacherVolume: 70, ShowTeacher: true, ShowHands: true, HandsPlace: HandsPlace{X: 1, Y: 1},
 		Pass: course.DefaultCriteria(), ScoreZoom: 100, Tolerance: practice.Standard, Book: "beyer",
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/nimrc/piano-practice-desktop/internal/practice"
 	"github.com/nimrc/piano-practice-desktop/internal/score"
 	"github.com/nimrc/piano-practice-desktop/internal/store"
+	"github.com/nimrc/piano-practice-desktop/modules/hands"
 )
 
 const (
@@ -82,6 +83,10 @@ type scoreModel struct {
 	tags       []noteTag
 	frame      func(now int64) bool // the running activity's step
 	stopTick   func()
+	// robot is the robot hands window's view, nil when not shown.
+	robot        hands.View
+	previewHands bool
+	demoFrom     float64
 }
 
 func newScoreModel(a *App) *scoreModel {
@@ -281,7 +286,19 @@ func (m *scoreModel) rebuild() {
 		m.status = hint
 	}
 	m.nextStatus = ""
+	m.previewRobot()
 	m.bump()
+}
+
+// previewRobot shows, in wait mode, the hands' shape for the cursor's step.
+func (m *scoreModel) previewRobot() {
+	f, l := m.follower, m.loaded
+	if m.robot == nil || !m.previewHands || m.mode != practice.Wait || m.act != idle || f == nil || l == nil {
+		return
+	}
+	if f.Position >= 0 && f.Position < len(l.Score.Steps) {
+		m.robot.Seek(l.Score.Steps[f.Position].Time)
+	}
 }
 
 func (m *scoreModel) restart(measure int) { m.jump = measure; m.rebuild() }
@@ -471,6 +488,7 @@ func (m *scoreModel) onFollow(r practice.FollowEvent, midi int, nanos int64) {
 		m.finishPass(false, nanos)
 		m.wrongKey = -1
 	}
+	m.previewRobot()
 	m.bump()
 }
 
@@ -582,6 +600,10 @@ func (m *scoreModel) pickMeasure(x int) {
 // setActivity switches what runs; stopping silences the app's notes and
 // the metronome.
 func (m *scoreModel) setActivity(a activity, events ...practice.RecEvent) {
+	if m.act == demo && a != demo && m.robot != nil {
+		// However the demo ends, the hands go back to its start.
+		m.robot.Seek(m.demoFrom)
+	}
 	m.act = a
 	m.frame = nil
 	switch a {
@@ -820,6 +842,10 @@ func (m *scoreModel) runDemo() func(int64) bool {
 	at := func(whole float64) int64 { return t0 + int64(whole*mpw*1e6) }
 	m.clearMarks()
 	m.status = fmt.Sprintf("示范中（每分钟 %d 拍）", m.bpm())
+	m.demoFrom = lo
+	if m.robot != nil {
+		m.robot.Play(lo, mpw, float64(t0-hostclock.Now())/1e6)
+	}
 	return func(now int64) bool {
 		elapsed := float64(now-t0) / 1e6 / mpw
 		for _, n := range queue.Due(elapsed + lookaheadMs/mpw) {
