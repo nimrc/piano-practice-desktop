@@ -84,7 +84,7 @@ func (e *Engine) noteOn(midi, velocity, tag int) {
 	if e.samples != nil {
 		loud := (0.12 + 0.88*math.Pow(vel, 1.6)) * e.samples.Gain * level
 		for _, p := range e.samples.Pick(midi, vel) {
-			pl := p.Zone.Sound.NewPlayer().SetSpeed(p.Speed).SetVolume(loud * p.Gain)
+			pl := audio.NewPlayer(newLowpass(p.Zone, p.Speed, vel)).SetSpeed(p.Speed).SetVolume(loud * p.Gain)
 			pl.Play()
 			v.players = append(v.players, pl)
 		}

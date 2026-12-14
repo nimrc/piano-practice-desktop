@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CryptoKit
 import JavaScriptCore
 import RealityKit
 import simd
@@ -70,9 +71,54 @@ private let blackFrontZ = -0.055
         for r in required where node[r] == nil { throw RigError.model("missing node \(r)") }
         // The model's root node carries the hierarchy; the rig drives it from here.
         node["Hand"]?.transform = .identity
+        collectGlows(model, group: 0)
     }
 
     private let left: Bool
+
+    /// The servo rings: per finger (1 = thumb) and the rest of the hand
+    /// ([0]), each a model's material slot and its imported intensity.
+    private var glows: [[(ModelEntity, Int, Float)]] = Array(repeating: [], count: 6)
+    private var glowLevel = [Double](repeating: -1, count: 6)
+
+    private func collectGlows(_ e: Entity, group: Int) {
+        var g = group
+        if e.name == "T_0" { g = 1 } else if e.name.hasPrefix("F"), e.name.hasSuffix("_0"), let f = Int(e.name.dropFirst().prefix(1)) { g = f }
+        if let me = e as? ModelEntity, let mats = me.model?.materials {
+            for (i, m) in mats.enumerated() {
+                if let pb = m as? PhysicallyBasedMaterial, Self.glows(pb) { glows[g].append((me, i, pb.emissiveIntensity)) }
+            }
+        }
+        for c in e.children { collectGlows(c, group: g) }
+    }
+
+    private static func glows(_ m: PhysicallyBasedMaterial) -> Bool {
+        guard let c = m.emissiveColor.color.usingColorSpace(.deviceRGB) else { return false }
+        return c.redComponent + c.greenComponent + c.blueComponent > 0.05
+    }
+
+    /// HandRig.setGlow of mechanical-pianist: each finger's rings flare as it
+    /// strikes (effort 0..1), the rest of the hand a third as much with the
+    /// hardest-working finger.
+    private func setGlow(_ effort: [Double]) {
+        var most = 0.0
+        for f in 1...5 {
+            level(f, 1 + 0.75 * effort[f - 1])
+            most = max(most, effort[f - 1])
+        }
+        level(0, 1 + 0.25 * most)
+    }
+
+    private func level(_ g: Int, _ k: Double) {
+        guard abs(glowLevel[g] - k) > 0.01 else { return }
+        glowLevel[g] = k
+        for (e, i, base) in glows[g] {
+            guard var mc = e.model, var m = mc.materials[i] as? PhysicallyBasedMaterial else { continue }
+            m.emissiveIntensity = base * Float(k)
+            mc.materials[i] = m
+            e.model = mc
+        }
+    }
 
     /// A rotation of the right hand's frame, for this hand's model: the left
     /// hand's is the right one reflected in x, so its rotations are S R S.
@@ -104,6 +150,7 @@ private let blackFrontZ = -0.055
         node["T_0"]!.orientation = q(mul(mul(mul(rotY(t[0]), c.thumbBase), rotZ(t[1])), flex(t[2])))
         node["T_1"]!.orientation = q(flex(t[3]))
         node["T_2"]!.orientation = q(flex(t[4]))
+        setGlow(take(5))
     }
 }
 
@@ -190,17 +237,80 @@ private final class Planner: Thread, @unchecked Sendable {
         return result
     }
 
-    /// Plans a piece; done runs on this thread with (ok, message).
+    /// Plans a piece, or restores its plan from the cache; done runs on this
+    /// thread with (ok, message).
     func plan(_ json: String, done: @escaping (Bool, String) -> Void) {
         async {
+            let file = self.cacheFile(json)
+            if let file, let data = try? Data(contentsOf: file), self.restore(data) {
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+                done(true, "cached")
+                return
+            }
             let r = self.hands?.invokeMethod("plan", withArguments: [json])
             if let e = self.ctx.exception {
                 self.ctx.exception = nil
                 done(false, e.toString() ?? "plan failed")
-            } else {
-                done(true, r?.toString() ?? "")
+                return
+            }
+            done(true, r?.toString() ?? "")
+            if let file, let data = self.save() {
+                self.store(data, at: file)
             }
         }
+    }
+
+    // MARK: Plan cache
+    // Plans are deterministic: one is kept on disk per piece and planner
+    // (hands.js), as the iOS app kept them in IndexedDB.
+
+    private lazy var plannerHash: String = {
+        guard let url = Bundle.module.url(forResource: "hands", withExtension: "js"), let d = try? Data(contentsOf: url) else { return "" }
+        return SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
+    }()
+
+    private static let cacheDir: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+        .appendingPathComponent(Bundle.main.bundleIdentifier ?? "piano-practice")
+        .appendingPathComponent("hand-plans")
+
+    private static let cacheLimit = 64
+
+    private func cacheFile(_ json: String) -> URL? {
+        guard !plannerHash.isEmpty, let dir = Self.cacheDir else { return nil }
+        let key = SHA256.hash(data: Data((plannerHash + "\n" + json).utf8)).map { String(format: "%02x", $0) }.joined()
+        return dir.appendingPathComponent(key + ".plan")
+    }
+
+    private func store(_ data: Data, at file: URL) {
+        let fm = FileManager.default
+        let dir = file.deletingLastPathComponent()
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+        // Keep the most recently used plans.
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let all = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys), all.count > Self.cacheLimit else { return }
+        let dated = all.map { ($0, (try? $0.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast) }
+        for (u, _) in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(Self.cacheLimit) { try? fm.removeItem(at: u) }
+    }
+
+    /// The current plan as bytes, nil without one.
+    private func save() -> Data? {
+        guard let v = hands?.invokeMethod("save", withArguments: []), !v.isNull, !v.isUndefined, let ref = v.jsValueRef else { return nil }
+        let g = ctx.jsGlobalContextRef
+        guard let ptr = JSObjectGetTypedArrayBytesPtr(g, ref, nil) else { return nil }
+        return Data(bytes: ptr, count: JSObjectGetTypedArrayByteLength(g, ref, nil))
+    }
+
+    private func restore(_ data: Data) -> Bool {
+        guard let arr = ctx.evaluateScript("new Uint8Array(\(data.count))"), let ref = arr.jsValueRef,
+              let ptr = JSObjectGetTypedArrayBytesPtr(ctx.jsGlobalContextRef, ref, nil) else { return false }
+        data.copyBytes(to: ptr.bindMemory(to: UInt8.self, capacity: data.count), count: data.count)
+        let ok = hands?.invokeMethod("restore", withArguments: [arr])?.toBool() == true
+        if ctx.exception != nil {
+            ctx.exception = nil
+            return false
+        }
+        return ok
     }
 
     /// The poses at whole, or nil before a plan.

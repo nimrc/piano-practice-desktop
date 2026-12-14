@@ -3,7 +3,9 @@
 package sound
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"math"
 	"path"
@@ -14,10 +16,11 @@ import (
 	_ "github.com/egoist/mygo/audio/aac"
 )
 
-// Zone is one recording, played for the keys Lo..Hi.
+// Zone is one recording, played for the keys Lo..Hi: mono PCM at Rate.
 type Zone struct {
 	Root, Cents, Lo, Hi int
-	Sound               *audio.Sound
+	PCM                 []float32
+	Rate                int
 }
 
 // Layer is a velocity layer; Velocity is its centre on 0..1.
@@ -91,9 +94,10 @@ func LoadSamples(fsys fs.FS, dir string) (*Samples, error) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			b, err := fs.ReadFile(fsys, path.Join(dir, m.Layers[j.l].Samples[j.z].File))
-			var snd *audio.Sound
+			var pcm []float32
+			var rate int
 			if err == nil {
-				snd, err = audio.DecodeSound(b)
+				pcm, rate, err = decodeMono(b)
 			}
 			mu.Lock()
 			defer mu.Unlock()
@@ -101,7 +105,8 @@ func LoadSamples(fsys fs.FS, dir string) (*Samples, error) {
 				errOnce = err
 				return
 			}
-			s.Layers[j.l].Zones[j.z].Sound = snd
+			z := &s.Layers[j.l].Zones[j.z]
+			z.PCM, z.Rate = pcm, rate
 		})
 	}
 	wg.Wait()
@@ -110,6 +115,71 @@ func LoadSamples(fsys fs.FS, dir string) (*Samples, error) {
 	}
 	slices.SortFunc(s.Layers, func(a, b Layer) int { return cmpF(a.Velocity, b.Velocity) })
 	return s, nil
+}
+
+// decodeMono decodes a recording to its first channel.
+func decodeMono(b []byte) ([]float32, int, error) {
+	d, _, err := audio.NewDecoder(bytes.NewReader(b))
+	if err != nil {
+		return nil, 0, err
+	}
+	ch := d.Channels()
+	buf := make([]float32, 4096*ch)
+	var out []float32
+	if n := d.Len(); n > 0 {
+		out = make([]float32, 0, n)
+	}
+	for {
+		n, err := d.Read(buf)
+		for i := 0; i+ch <= n; i += ch {
+			out = append(out, buf[i])
+		}
+		if err == io.EOF || err == nil && n == 0 {
+			return out, d.SampleRate(), nil
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+}
+
+// lowpass plays a recording through the iOS sampler's two one-pole
+// low-passes, whose cutoff falls with velocity: soft notes sound darker.
+type lowpass struct {
+	z           *Zone
+	pos         int
+	a, lp1, lp2 float32
+}
+
+func newLowpass(z *Zone, speed, velocity float64) *lowpass {
+	cutoff := 1400 + 15000*math.Pow(velocity, 1.7)
+	// The player then resamples by speed: filter at the cutoff as heard.
+	a := 1 - math.Exp(-2*math.Pi*cutoff/speed/float64(z.Rate))
+	return &lowpass{z: z, a: float32(a)}
+}
+
+func (l *lowpass) SampleRate() int { return l.z.Rate }
+func (l *lowpass) Channels() int   { return 1 }
+func (l *lowpass) Len() int64      { return int64(len(l.z.PCM)) }
+
+func (l *lowpass) SetPosition(frame int64) error {
+	l.pos = int(min(frame, int64(len(l.z.PCM))))
+	l.lp1, l.lp2 = 0, 0
+	return nil
+}
+
+func (l *lowpass) Read(buf []float32) (int, error) {
+	n := min(len(buf), len(l.z.PCM)-l.pos)
+	for i, x := range l.z.PCM[l.pos : l.pos+n] {
+		l.lp1 += l.a * (x - l.lp1)
+		l.lp2 += l.a * (l.lp1 - l.lp2)
+		buf[i] = l.lp2
+	}
+	l.pos += n
+	if l.pos >= len(l.z.PCM) {
+		return n, io.EOF
+	}
+	return n, nil
 }
 
 func cmpF(a, b float64) int {
@@ -167,7 +237,7 @@ func (s *Samples) Pick(midi int, velocity float64) []Part {
 				}
 			}
 		}
-		if z == nil || z.Sound == nil {
+		if z == nil || z.PCM == nil {
 			continue
 		}
 		speed := math.Pow(2, (float64(midi-z.Root)-float64(z.Cents)/100)/12)

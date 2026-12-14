@@ -20,7 +20,7 @@ fi
 mkdir -p "$res"
 cd "$here"
 npx --yes "$ESBUILD" entry.ts --bundle --format=iife --platform=neutral --target=es2020 \
-  --alias:@tonejs/midi=./stub-midi.ts --main-fields=module,main --minify --legal-comments=none \
+  --alias:@tonejs/midi=./stub-midi.ts --define:__PLAN_VERSION__='"desktop"' --main-fields=module,main --minify --legal-comments=none \
   --outfile="$res/hands.js"
 tmp=$(mktemp -d)
 for side in right left; do

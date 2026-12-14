@@ -19,7 +19,7 @@ func TestSamples(t *testing.T) {
 		t.Fatalf("layers %+v", len(s.Layers))
 	}
 	soft := s.Pick(60, 0.1)
-	if len(soft) != 1 || soft[0].Zone.Sound == nil || soft[0].Zone.Lo > 60 || soft[0].Zone.Hi < 60 {
+	if len(soft) != 1 || soft[0].Zone.PCM == nil || soft[0].Zone.Lo > 60 || soft[0].Zone.Hi < 60 {
 		t.Errorf("soft %+v", soft)
 	}
 	mid := s.Pick(61, 0.5)
@@ -29,6 +29,28 @@ func TestSamples(t *testing.T) {
 	p := s.Pick(108, 1)[0]
 	if want := math.Pow(2, float64(108-p.Zone.Root)/12); math.Abs(p.Speed-want) > 1e-9 {
 		t.Errorf("speed %v want %v", p.Speed, want)
+	}
+}
+
+// Soft notes are darker: less of a high tone gets through.
+func TestVelocityLowpass(t *testing.T) {
+	const rate = 44100
+	z := &Zone{Rate: rate, PCM: make([]float32, rate/10)}
+	for i := range z.PCM {
+		z.PCM[i] = float32(math.Sin(2 * math.Pi * 8000 * float64(i) / rate))
+	}
+	peak := func(vel float64) float32 {
+		buf := make([]float32, len(z.PCM))
+		n, _ := newLowpass(z, 1, vel).Read(buf)
+		var p float32
+		for _, x := range buf[n/2 : n] {
+			p = max(p, x)
+		}
+		return p
+	}
+	soft, loud := peak(0.15), peak(1)
+	if !(soft < 0.3 && loud > 0.6) {
+		t.Errorf("8 kHz through: soft %.2f, loud %.2f", soft, loud)
 	}
 }
 
