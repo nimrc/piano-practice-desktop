@@ -12,6 +12,25 @@ import simd
 
 @MainActor func makeView() -> any View { HandsView() }
 
+/// A file of the module's resources. Not Bundle.module: SwiftPM's accessor
+/// looks only beside the .app and in the build machine's .build directory,
+/// and traps when neither has the bundle, while mygo installs it in
+/// Contents/Resources. In development the files come from the sources.
+func handsResource(_ name: String, _ ext: String) -> URL? {
+    var dirs = [Bundle.main.resourceURL, Bundle.main.bundleURL]
+    var info = Dl_info()
+    if dladdr(#dsohandle, &info) != 0, let path = info.dli_fname {
+        dirs.append(URL(fileURLWithPath: String(cString: path)).deletingLastPathComponent())
+    }
+    for case let dir? in dirs {
+        if let b = Bundle(url: dir.appendingPathComponent("Hands_Hands.bundle")), let url = b.url(forResource: name, withExtension: ext) {
+            return url
+        }
+    }
+    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Resources/\(name).\(ext)")
+    return FileManager.default.fileExists(atPath: src.path) ? src : nil
+}
+
 private typealias M3 = [Double]
 
 private func rotY(_ a: Double) -> M3 { let c = cos(a), s = sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c] }
@@ -195,7 +214,7 @@ private final class Planner: Thread, @unchecked Sendable {
         sync {
             self.ctx = JSContext()
             self.ctx.exceptionHandler = { _, e in NSLog("hands.js: %@", e?.toString() ?? "?") }
-            if let url = Bundle.module.url(forResource: "hands", withExtension: "js"),
+            if let url = handsResource("hands", "js"),
                let src = try? String(contentsOf: url, encoding: .utf8) {
                 self.ctx.evaluateScript(src)
             }
@@ -265,7 +284,7 @@ private final class Planner: Thread, @unchecked Sendable {
     // (hands.js), as the iOS app kept them in IndexedDB.
 
     private lazy var plannerHash: String = {
-        guard let url = Bundle.module.url(forResource: "hands", withExtension: "js"), let d = try? Data(contentsOf: url) else { return "" }
+        guard let url = handsResource("hands", "js"), let d = try? Data(contentsOf: url) else { return "" }
         return SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
     }()
 
@@ -424,8 +443,8 @@ final class HandsView: NSView, View {
     }
 
     private func loadHands() {
-        guard let l = Bundle.module.url(forResource: "hand_left", withExtension: "usdz"),
-              let r = Bundle.module.url(forResource: "hand_right", withExtension: "usdz") else { return }
+        guard let l = handsResource("hand_left", "usdz"),
+              let r = handsResource("hand_right", "usdz") else { return }
         do {
             rigs = [try HandRig(template: try Entity.load(contentsOf: l), left: true), try HandRig(template: try Entity.load(contentsOf: r), left: false)]
             for r in rigs { world.addChild(r.root) }
