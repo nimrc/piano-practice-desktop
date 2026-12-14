@@ -48,6 +48,30 @@ func (a *App) scorePage() {
 		a.OnSpace = actions["start"]
 	})
 
+	// What is open shows in Control Center's Now Playing, for the media keys.
+	ui.Watch(func() string {
+		m.v.Get()
+		p := a.Piece.Get()
+		if p == nil || a.Page.Get() != PageScore {
+			return ""
+		}
+		return fmt.Sprintf("%s\x00%d", p.Name, m.act)
+	}, func(key, _ string) {
+		if key == "" {
+			mygo.NowPlaying.Clear()
+			return
+		}
+		name, _, _ := strings.Cut(key, "\x00")
+		state, artist := mygo.PlaybackPaused, "钢琴练习"
+		switch m.act {
+		case demo:
+			state, artist = mygo.PlaybackPlaying, "钢琴练习 · 示范"
+		case running, replay:
+			state = mygo.PlaybackPlaying
+		}
+		mygo.NowPlaying.Set(mygo.NowPlayingInfo{Title: name, Artist: artist, State: state, Rate: 1,
+			Commands: mygo.MediaPlay | mygo.MediaPause | mygo.MediaNext | mygo.MediaPrevious})
+	})
 	ui.Column().Style(sFill).Children(func() {
 		a.header(func() string {
 			p := a.Piece.Get()
@@ -412,7 +436,7 @@ func (a *App) scoreStatus(m *scoreModel) {
 					return cInk
 				}))
 			})
-			if k.mode == practice.Wait && k.measures > 1 {
+			if (k.mode == practice.Wait || k.act != idle) && k.measures > 1 {
 				ui.Text(func() string {
 					m.v.Get()
 					if at, ok := m.measureNow(); ok {

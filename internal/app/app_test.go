@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -122,5 +123,25 @@ func TestTempoToggle(t *testing.T) {
 	a.Actions["tempo"]()
 	if m.bpm() != target || target != a.Piece.Peek().QuarterBpm*m.beatUnit()/4 {
 		t.Fatalf("原速 %d, target %d, piece %d", m.bpm(), target, a.Piece.Peek().QuarterBpm)
+	}
+}
+
+// The computer's keyboard plays from C4, even with the sidebar focused.
+func TestMusicalTyping(t *testing.T) {
+	a, tt := newTestApp(t)
+	var got []int
+	a.Hub.Subscribe(func(e input.Event) {
+		if e.Kind == input.NoteOn {
+			got = append(got, e.Midi)
+		}
+	})
+	if err := tt.Click("实时"); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []ui.Key{ui.KeyA, ui.KeyE, ui.KeyG} {
+		tt.Key(0, k)
+	}
+	if fmt.Sprint(got) != "[60 63 67]" {
+		t.Fatalf("played %v", got)
 	}
 }

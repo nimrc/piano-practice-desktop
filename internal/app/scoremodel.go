@@ -1068,6 +1068,9 @@ func (m *scoreModel) on(e input.Event) {
 // measureNow is the measure of the wait-mode cursor.
 func (m *scoreModel) measureNow() (int, bool) {
 	f, l := m.follower, m.loaded
+	if l != nil && m.act != idle && m.cursor >= 0 && m.cursor < len(l.Score.Steps) {
+		return l.Score.Steps[m.cursor].Measure, true
+	}
 	if m.mode != practice.Wait || f == nil || l == nil {
 		return 0, false
 	}

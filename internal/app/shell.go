@@ -3,7 +3,9 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/nimrc/piano-practice-desktop/internal/course"
@@ -64,6 +66,17 @@ func (a *App) View() {
 		a.Page.Set(PageScore)
 	}
 	a.installKeys(c)
+	// The media keys and Control Center's controls start and stop, and
+	// change pieces.
+	ui.OnCleanup(mygo.NowPlaying.OnCommand(func(cmd mygo.MediaCommand, _ time.Duration) {
+		id := map[mygo.MediaCommand]string{mygo.MediaPlay: "start", mygo.MediaPause: "start", mygo.MediaStop: "start",
+			mygo.MediaNext: "nextpiece", mygo.MediaPrevious: "prevpiece"}[cmd]
+		a.do(func() {
+			if f := a.Actions[id]; f != nil {
+				f()
+			}
+		})
+	}))
 	for _, f := range a.pendingFiles {
 		a.importPath(f)
 	}

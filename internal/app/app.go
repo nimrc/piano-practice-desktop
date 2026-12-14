@@ -401,6 +401,9 @@ func (a *App) devicesChanged() {
 		}
 		if fresh == nil {
 			_ = a.client.Connect(0)
+			// Keys held on the lost device never send their note-offs.
+			a.Hub.Reset()
+			a.Engine.AllOff()
 			name := st.Connected.Name
 			st.Connected, st.Status, st.Lost = nil, MidiLost, name
 			a.Midi.Set(st)
