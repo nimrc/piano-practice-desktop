@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/nimrc/piano-practice-desktop/content"
 	"github.com/nimrc/piano-practice-desktop/internal/music"
 	"github.com/nimrc/piano-practice-desktop/internal/score"
 )
@@ -359,5 +360,45 @@ func TestIntervalQuiz(t *testing.T) {
 	q.Answer(x.Interval)
 	if q.Correct != 50 {
 		t.Error("a missed question is not counted correct")
+	}
+}
+
+// The Entertainer ends on E5 + C6 over C2, in the notation, playback and judging.
+func TestEntertainerLastChord(t *testing.T) {
+	b, err := content.FS.ReadFile("scores/the-entertainer.musicxml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := score.Load(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Measures != 40 {
+		t.Fatalf("%d measures", l.Measures)
+	}
+	last := &score.Measures{Lo: 39, Hi: 39}
+	for hands, want := range map[score.HandSelection][]int{
+		score.RightHand: {76, 84}, score.LeftHand: {36}, score.BothHands: {36, 76, 84},
+	} {
+		var played []int
+		for _, n := range PlayNotes(l.Score, hands, last, Student) {
+			played = append(played, n.Midi)
+		}
+		slices.Sort(played)
+		if !slices.Equal(played, want) {
+			t.Errorf("%s plays %v, want %v", hands, played, want)
+		}
+		f := NewWaitFollower(l.Score, hands, last)
+		if got := slices.Sorted(maps.Keys(f.Remaining())); !slices.Equal(got, want) {
+			t.Errorf("%s expects %v, want %v", hands, got, want)
+		}
+		if e := f.OnNoteOn(72); e.Kind != Wrong {
+			t.Errorf("%s: C5 %+v", hands, e)
+		}
+		for i, m := range want {
+			if e := f.OnNoteOn(m); e.Kind == Wrong || i == len(want)-1 && e.Kind == Partial {
+				t.Errorf("%s: key %d %+v", hands, m, e)
+			}
+		}
 	}
 }
