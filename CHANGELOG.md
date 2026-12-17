@@ -4,6 +4,9 @@
 
 - Two beginner Christmas pieces: 铃儿响叮当 (Jingle Bells, chorus) and
   祝你圣诞快乐 (We Wish You a Merry Christmas).
+- Two more beginner Christmas pieces, our own simple arrangements:
+  圣诞老人进城 (Santa Claus Is Comin' to Town) and 红鼻子驯鹿鲁道夫
+  (Rudolph the Red-Nosed Reindeer).
 - Fingering over a right-hand whole note shows at its note, not at the top of
   the page, and a left-hand chord's fingers are listed top note first.
 
