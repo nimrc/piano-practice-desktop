@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Two beginner Christmas pieces: 铃儿响叮当 (Jingle Bells, chorus) and
+  祝你圣诞快乐 (We Wish You a Merry Christmas).
+- Fingering over a right-hand whole note shows at its note, not at the top of
+  the page, and a left-hand chord's fingers are listed top note first.
+
 ## 0.1.0
 
 The first release of 钢琴练习 for macOS (Apple silicon, macOS 15 or later): a

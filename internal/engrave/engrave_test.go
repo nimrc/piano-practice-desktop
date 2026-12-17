@@ -57,6 +57,32 @@ func TestLayoutGeometry(t *testing.T) {
 }
 
 // RENDER=dir go test -run TestRender ./internal/engrave writes PNGs to look at.
+// Fingering over a whole note stays by its staff: it used to go to the top
+// of the page, as a whole note has no stem end.
+func TestWholeNoteFingering(t *testing.T) {
+	e := Layout(load(t, "scores/jingle-bells.musicxml"), Options{Width: 900, Space: 8})
+	if len(e.Systems) < 2 {
+		t.Fatal("one system")
+	}
+	for _, it := range e.Items {
+		if it.Kind == KGlyph && it.R >= fingering0 && it.R <= fingering0+5 && it.Y < 0 {
+			t.Errorf("finger %d at x %v, y %v", it.R-fingering0, it.X, it.Y)
+		}
+	}
+	// The left hand's last chord, C3 (5) and G3 (1): 1 above 5.
+	n := 0
+	var last [2]Item
+	for _, it := range e.Items {
+		if it.Kind == KGlyph && it.R >= fingering0+1 && it.R <= fingering0+5 {
+			last[0], last[1] = last[1], it
+			n++
+		}
+	}
+	if n < 2 || last[0].R != fingering0+1 || last[1].R != fingering0+5 || last[0].Y >= last[1].Y {
+		t.Errorf("last chord's fingers %+v", last)
+	}
+}
+
 func TestRender(t *testing.T) {
 	dir := os.Getenv("RENDER")
 	if dir == "" {
