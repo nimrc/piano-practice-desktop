@@ -1169,10 +1169,14 @@ func (l *layout) beamsAndStems(chords []*chord) {
 	sp := l.sp
 	// Natural stem ends.
 	for _, c := range chords {
-		if c.rest || noteType(c.notes[0]) == "whole" {
+		if c.rest {
 			continue
 		}
 		x, _, far := l.stemBase(c)
+		if noteType(c.notes[0]) == "whole" {
+			c.stemY = far // no stem; fingering and other marks still clear it
+			continue
+		}
 		length := 3.5 * sp
 		if c.grace {
 			length = 2.2 * sp
@@ -1426,7 +1430,8 @@ func (l *layout) marks(measure, p int, c *chord) {
 				y = max(y, c.stemY+1.8*sp)
 			}
 			for k := range fingers {
-				l.fingering(fingers[k], cx, y+float32(k)*1.3*sp)
+				// The top note's finger first, as in print.
+				l.fingering(fingers[len(fingers)-1-k], cx, y+float32(k)*1.3*sp)
 			}
 		} else {
 			y := min(hiY-1.2*sp, top-0.7*sp)
